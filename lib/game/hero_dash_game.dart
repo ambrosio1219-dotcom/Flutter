@@ -185,6 +185,11 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       if (_bannerTime <= 0) banner.value = null;
     }
 
+    if (phase.value == GamePhase.gameOver) {
+      // 쓰러진 뒤에는 화면이 천천히 멈춘다.
+      speed = math.max(0, speed - 700 * step);
+      return;
+    }
     if (!isRunning) return;
 
     distance += speed * step;

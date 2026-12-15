@@ -41,3 +41,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# 출시 서명 키 (절대 올리지 않음)
+/android/key.properties
+*.jks
+*.keystore

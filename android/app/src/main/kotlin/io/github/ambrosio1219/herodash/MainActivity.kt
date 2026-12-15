@@ -1,4 +1,4 @@
-package com.example.hello_world
+package io.github.ambrosio1219.herodash
 
 import io.flutter.embedding.android.FlutterActivity
 
