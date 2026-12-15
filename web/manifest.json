@@ -1,12 +1,12 @@
 {
-    "name": "hello_world",
-    "short_name": "hello_world",
+    "name": "Hero Dash",
+    "short_name": "Hero Dash",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#3B2A1A",
+    "theme_color": "#1E3A8A",
+    "description": "탭 한 번으로 점프하고 대시 공격하는 러너 게임",
+    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {
