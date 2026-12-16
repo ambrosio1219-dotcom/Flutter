@@ -217,3 +217,38 @@ class Coin extends Scroller {
     canvas.drawOval(Rect.fromCenter(center: const Offset(10, 10), width: w * 0.5, height: 12), _in);
   }
 }
+
+/// 결승 깃발. 주인공이 지나가면 스테이지 클리어.
+class GoalFlag extends Scroller {
+  GoalFlag(double x)
+      : super(position: Vector2(x, GameConfig.groundY), size: Vector2(60, 150), anchor: Anchor.bottomLeft);
+
+  @override
+  Rect get hitbox => Rect.fromLTWH(position.x, position.y - 150, 10, 150);
+
+  final Paint _pole = Paint()..color = const Color(0xFFECEFF1);
+  final Paint _flag = Paint()..color = const Color(0xFFFFEB3B);
+  final Paint _check = Paint()..color = const Color(0xFF212121);
+
+  @override
+  void update(double dt) {
+    t += dt;
+    position.x -= game.speed * dt;
+    if (position.x + size.x < -60) removeFromParent();
+  }
+
+  @override
+  void render(Canvas canvas) {
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 8, 150), _pole);
+    final wave = math.sin(t * 8) * 4;
+    final flag = Path()
+      ..moveTo(8, 6)
+      ..lineTo(58, 16 + wave)
+      ..lineTo(8, 46)
+      ..close();
+    canvas.drawPath(flag, _flag);
+    for (var i = 0; i < 3; i++) {
+      canvas.drawRect(Rect.fromLTWH(14 + i * 12.0, 18 + (i % 2) * 8.0, 8, 8), _check);
+    }
+  }
+}

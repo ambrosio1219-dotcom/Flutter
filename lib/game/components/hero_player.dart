@@ -3,19 +3,22 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 
+import '../../core/models/skin.dart';
 import '../config.dart';
+import 'hero_art.dart';
 import '../hero_dash_game.dart';
 
 /// 주인공. 땅에서 탭하면 점프, 공중에서 탭하면 앞으로 대시 공격.
 /// position은 발밑 가운데다 (anchor: bottomCenter).
 class HeroPlayer extends PositionComponent with HasGameReference<HeroDashGame> {
-  HeroPlayer()
+  HeroPlayer({required this.skin})
       : super(
           size: Vector2(40, 56),
           anchor: Anchor.bottomCenter,
           priority: 10,
         );
 
+  final Skin skin;
   double vy = 0;
   bool onGround = true;
   bool canDash = true;
@@ -94,73 +97,17 @@ class HeroPlayer extends PositionComponent with HasGameReference<HeroDashGame> {
     }
   }
 
-  final Paint _body = Paint()..color = const Color(0xFFE53935);
-  final Paint _cape = Paint()..color = const Color(0xFF1E3A8A);
-  final Paint _skin = Paint()..color = const Color(0xFFFFD3A6);
-  final Paint _band = Paint()..color = const Color(0xFFFFC107);
-  final Paint _dark = Paint()..color = const Color(0xFF222222);
-  final Paint _leg = Paint()..color = const Color(0xFF263238);
-  final Paint _slash = Paint()
-    ..color = const Color(0xEEFFFFFF)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 6
-    ..strokeCap = StrokeCap.round;
-  final Paint _trail = Paint()..color = const Color(0x55FFFFFF);
-
   @override
   void render(Canvas canvas) {
     // 무적일 때 깜빡임
     if (invulnerable > 0 && (invulnerable * 12).floor().isEven) return;
-
-    final run = onGround ? math.sin(_t * 22) : 0.0;
-
-    if (isDashing) {
-      for (var i = 1; i <= 3; i++) {
-        canvas.drawRect(Rect.fromLTWH(-i * 16.0, 14 + i * 6.0, 30, 4), _trail);
-      }
-    }
-
-    // 망토 (몸 뒤)
-    final wave = math.sin(_t * 14) * 5;
-    final cape = Path()
-      ..moveTo(10, 18)
-      ..lineTo(-14 + wave, 40 + (onGround ? 0 : -10))
-      ..lineTo(-4, 46)
-      ..lineTo(14, 34)
-      ..close();
-    canvas.drawPath(cape, _cape);
-
-    // 다리
-    if (onGround) {
-      canvas.drawRect(Rect.fromLTWH(12 + run * 6, 40, 7, 16), _leg);
-      canvas.drawRect(Rect.fromLTWH(21 - run * 6, 40, 7, 16), _leg);
-    } else {
-      canvas.drawRect(Rect.fromLTWH(10, 38, 7, 12), _leg);
-      canvas.drawRect(Rect.fromLTWH(22, 40, 7, 14), _leg);
-    }
-
-    // 몸통
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(8, 18, 24, 26), const Radius.circular(6)),
-      _body,
+    paintHero(
+      canvas,
+      skin,
+      t: _t,
+      onGround: onGround,
+      dashing: isDashing,
+      dashProgress: 1 - (dashTime / GameConfig.dashDuration),
     );
-    canvas.drawRect(const Rect.fromLTWH(8, 36, 24, 4), _band);
-
-    // 머리
-    canvas.drawCircle(const Offset(21, 11), 11, _skin);
-    canvas.drawRect(const Rect.fromLTWH(10, 5, 22, 5), _band);
-    canvas.drawCircle(const Offset(26, 12), 2.2, _dark);
-
-    // 대시 공격: 칼 휘두르기
-    if (isDashing) {
-      final p = 1 - (dashTime / GameConfig.dashDuration);
-      canvas.drawArc(
-        const Rect.fromLTWH(10, -14, 70, 70),
-        -math.pi / 2 + p * 0.6,
-        math.pi * 0.9,
-        false,
-        _slash,
-      );
-    }
   }
 }

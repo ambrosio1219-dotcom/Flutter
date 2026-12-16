@@ -1,33 +1,31 @@
 import 'package:flutter/foundation.dart';
+
+import '../../core/controllers/progress_controller.dart';
 import '../models/home_model.dart';
 import '../services/home_service.dart';
 
 class HomeController extends ChangeNotifier {
+  HomeController(this._progress, {HomeService? service}) : _service = service ?? HomeService();
+
+  final ProgressController _progress;
   final HomeService _service;
-
-  HomeController({HomeService? service})
-      : _service = service ?? HomeService();
-
   HomeModel _state = const HomeModel();
-  bool _isLoading = false;
 
   HomeModel get state => _state;
-  bool get isLoading => _isLoading;
 
-  Future<void> initialize() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      _state = await _service.fetchInitialData();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+  void initialize() {
+    _progress.addListener(_refresh);
+    _refresh();
   }
 
-  void incrementCount() {
-    _state = _service.increment(_state);
+  void _refresh() {
+    _state = _service.summarize(_progress.state);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _progress.removeListener(_refresh);
+    super.dispose();
   }
 }

@@ -1,48 +1,61 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
+import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show KeyEventResult;
-import 'package:flame/extensions.dart';
 
+import '../core/models/run_models.dart';
+import '../core/models/skin.dart';
+import '../core/models/stage_info.dart';
 import 'components/background.dart';
 import 'components/effects.dart';
 import 'components/hazards.dart';
 import 'components/hero_player.dart';
 import 'config.dart';
-import 'storage.dart';
 
-enum GamePhase { menu, playing, paused, gameOver }
+enum GamePhase { playing, paused, cleared, gameOver }
 
-/// 히어로 대시 본체: 상태, 생성기, 충돌 판정.
+/// 히어로 대시 한 판(스테이지 하나): 생성, 충돌 판정, 클리어/게임오버.
 class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
-  HeroDashGame({ScoreStorage? storage, int? seed})
-      : storage = storage ?? ScoreStorage(),
+  HeroDashGame({
+    required this.setup,
+    this.onFinished,
+    int? seed,
+  })  : stage = StageInfo.byNumber(setup.stageNumber),
+        skin = Skin.byId(setup.skinId),
         _rnd = math.Random(seed);
 
-  final ScoreStorage storage;
+  final RunSetup setup;
+  final StageInfo stage;
+  final Skin skin;
+
+  /// 한 판이 끝나면 (클리어든 게임오버든) 잠깐 뒤에 불린다.
+  final void Function(RunResult result)? onFinished;
   final math.Random _rnd;
 
   // 화면(Flutter 위젯)이 지켜보는 값들
-  final ValueNotifier<GamePhase> phase = ValueNotifier(GamePhase.menu);
+  final ValueNotifier<GamePhase> phase = ValueNotifier(GamePhase.playing);
   final ValueNotifier<int> score = ValueNotifier(0);
   final ValueNotifier<int> lives = ValueNotifier(GameConfig.startLives);
-  final ValueNotifier<int> stage = ValueNotifier(1);
-  final ValueNotifier<int> best = ValueNotifier(0);
+  final ValueNotifier<double> progress = ValueNotifier(0);
   final ValueNotifier<String?> banner = ValueNotifier(null);
 
   late final HeroPlayer hero;
 
-  double speed = GameConfig.startSpeed;
+  double speed = 0;
   double distance = 0;
   int coins = 0;
   int kills = 0;
-  bool newBest = false;
   double _nextSpawnAt = 0;
   double _bannerTime = 0;
+  bool _goalPlaced = false;
+  double _endTimer = -1;
+  RunResult? result;
 
   // 화면 크기에 맞춘 보이는 영역 (게임 좌표)
   double viewWidth = GameConfig.minWorldWidth;
@@ -51,6 +64,7 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
 
   bool get isRunning => phase.value == GamePhase.playing;
   int get meters => (distance / GameConfig.unitsPerMeter).floor();
+  double get goalDistance => stage.goalMeters * GameConfig.unitsPerMeter;
 
   @override
   Color backgroundColor() => const Color(0xFF3B2A1A);
@@ -59,10 +73,10 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   Future<void> onLoad() async {
     camera.viewfinder.anchor = Anchor.topLeft;
     _fitCamera(size);
-    hero = HeroPlayer();
+    hero = HeroPlayer(skin: skin);
     world.add(Background());
     world.add(hero);
-    best.value = await storage.loadBest();
+    _start();
   }
 
   @override
@@ -86,25 +100,12 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       ..position = Vector2(0, viewTop);
   }
 
-  // ---------- 상태 전환 ----------
-
-  void startGame() {
-    world.children.whereType<Scroller>().toList().forEach((c) => c.removeFromParent());
-    world.children.whereType<Burst>().toList().forEach((c) => c.removeFromParent());
-    world.children.whereType<FloatingText>().toList().forEach((c) => c.removeFromParent());
-    hero.reset();
-    speed = GameConfig.startSpeed;
+  void _start() {
+    speed = stage.startSpeed;
     distance = 0;
-    coins = 0;
-    kills = 0;
-    newBest = false;
-    score.value = 0;
-    lives.value = GameConfig.startLives;
-    stage.value = 1;
     _nextSpawnAt = 500;
-    _showBanner('STAGE 1');
+    _showBanner('STAGE ${stage.number}');
     phase.value = GamePhase.playing;
-    resumeEngine();
   }
 
   void pauseGame() {
@@ -119,14 +120,22 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
     resumeEngine();
   }
 
-  Future<void> _gameOver() async {
-    phase.value = GamePhase.gameOver;
-    if (score.value > best.value) {
-      newBest = true;
-      best.value = score.value;
-      await storage.saveBest(score.value);
-    }
+  void _finish(bool cleared) {
+    phase.value = cleared ? GamePhase.cleared : GamePhase.gameOver;
+    _showBanner(cleared ? 'STAGE CLEAR!' : 'GAME OVER');
+    result = RunResult(
+      setup: setup,
+      cleared: cleared,
+      score: score.value,
+      meters: math.min(meters, stage.goalMeters),
+      coins: coins,
+      kills: kills,
+    );
+    _endTimer = 1.4;
   }
+
+  /// 바로 끝낸다 (테스트와 개발 확인용).
+  void debugFinish({required bool cleared}) => _finish(cleared);
 
   void _showBanner(String text) {
     banner.value = text;
@@ -136,15 +145,7 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   // ---------- 입력 ----------
 
   void onAction() {
-    switch (phase.value) {
-      case GamePhase.playing:
-        hero.action();
-      case GamePhase.menu:
-        startGame();
-      case GamePhase.paused:
-      case GamePhase.gameOver:
-        break;
-    }
+    if (phase.value == GamePhase.playing) hero.action();
   }
 
   @override
@@ -154,14 +155,8 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     if (event is KeyDownEvent) {
       final k = event.logicalKey;
-      if (k == LogicalKeyboardKey.space ||
-          k == LogicalKeyboardKey.arrowUp ||
-          k == LogicalKeyboardKey.keyX) {
-        if (phase.value == GamePhase.gameOver) {
-          startGame();
-        } else {
-          onAction();
-        }
+      if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.keyX) {
+        onAction();
         return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyP) {
@@ -176,60 +171,62 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
 
   @override
   void update(double dt) {
-    // 탭이 멈춘 뒤 한 프레임이 길게 튀어도 벽을 뚫지 않게 자른다.
+    // 한 프레임이 길게 튀어도 벽을 뚫지 않게 자른다.
     final step = math.min(dt, 1 / 30);
     super.update(step);
 
     if (_bannerTime > 0) {
       _bannerTime -= step;
-      if (_bannerTime <= 0) banner.value = null;
+      if (_bannerTime <= 0 && phase.value == GamePhase.playing) banner.value = null;
     }
 
-    if (phase.value == GamePhase.gameOver) {
-      // 쓰러진 뒤에는 화면이 천천히 멈춘다.
-      speed = math.max(0, speed - 700 * step);
+    if (_endTimer > 0) {
+      _endTimer -= step;
+      if (phase.value == GamePhase.gameOver) speed = math.max(0, speed - 700 * step);
+      if (_endTimer <= 0 && result != null) onFinished?.call(result!);
       return;
     }
+
     if (!isRunning) return;
 
     distance += speed * step;
-    _updateStage();
+    // 달리는 동안 조금씩 빨라진다 (끝에서 시작의 1.15배).
+    speed = stage.startSpeed * (1 + 0.15 * (distance / goalDistance).clamp(0, 1));
+    progress.value = (distance / goalDistance).clamp(0, 1);
+
     _spawn();
     _collide();
     score.value = meters + coins * GameConfig.coinPoints + kills * GameConfig.killPoints;
-  }
 
-  void _updateStage() {
-    final s = meters ~/ GameConfig.stageLengthMeters + 1;
-    if (s != stage.value) {
-      stage.value = s;
-      speed = math.min(
-        GameConfig.startSpeed + (s - 1) * GameConfig.speedPerStage,
-        GameConfig.maxSpeed,
-      );
-      _showBanner('STAGE $s');
-      lives.value = math.min(lives.value + 1, GameConfig.startLives);
+    if (distance >= goalDistance) {
+      _finish(true);
     }
   }
 
   void _spawn() {
-    if (distance < _nextSpawnAt) return;
+    // 결승 깃발: 주인공 위치에 딱 goalDistance에서 닿도록 놓는다.
+    final remain = goalDistance - distance;
+    if (!_goalPlaced && remain < viewWidth) {
+      _goalPlaced = true;
+      world.add(GoalFlag(GameConfig.heroX + remain));
+    }
+    if (distance < _nextSpawnAt || remain < viewWidth + 200) return;
+
     final x = viewWidth + 40;
-    final st = stage.value;
+    final lv = stage.number;
     final roll = _rnd.nextDouble();
 
-    if (roll < 0.26) {
+    if (roll < 0.24) {
       world.add(Rock(x));
       if (_rnd.nextBool()) _coinArc(x + 22, 5);
-    } else if (roll < 0.42 && st >= 1) {
+    } else if (roll < 0.24 + 0.04 * lv) {
       world.add(Spikes(x));
-    } else if (roll < 0.66) {
+    } else if (roll < 0.62) {
       world.add(Slime(x));
-      if (st >= 3 && _rnd.nextDouble() < 0.4) world.add(Slime(x + 70));
-    } else if (roll < 0.86) {
+      if (lv >= 3 && _rnd.nextDouble() < 0.4) world.add(Slime(x + 70));
+    } else if (roll < 0.62 + 0.04 * lv + 0.06) {
       // 낮은 박쥐는 서 있으면 부딪히고, 높은 박쥐는 점프하면 부딪힌다.
-      final low = _rnd.nextBool();
-      world.add(Bat(x, low ? 66 : 150));
+      world.add(Bat(x, _rnd.nextBool() ? 66 : 150));
     } else {
       _coinRow(x, GameConfig.groundY - 30 - _rnd.nextInt(3) * 50.0, 5);
     }
@@ -237,7 +234,7 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
     // 다음 생성까지의 거리: 점프 한 번에 날아가는 거리보다 넉넉하게.
     final airDistance = speed * 0.8;
     final minGap = math.max(380.0, airDistance + 140);
-    final gap = minGap + _rnd.nextDouble() * (300 - math.min(st * 25.0, 180));
+    final gap = minGap + _rnd.nextDouble() * (300 - math.min(lv * 30.0, 180));
     _nextSpawnAt = distance + gap;
   }
 
@@ -273,14 +270,14 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       final box = h.hitbox;
 
       if (h.killable && attack != null && box.overlaps(attack)) {
-        _kill(h, '+${GameConfig.killPoints}');
+        _kill(h);
         continue;
       }
       if (!box.overlaps(body)) continue;
 
       final stomp = h.killable && hero.isFalling && body.bottom - box.top < 22;
       if (stomp) {
-        _kill(h, '+${GameConfig.killPoints}');
+        _kill(h);
         hero.bounce();
         continue;
       }
@@ -290,17 +287,17 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       hero.hurt();
       add(_Shake(camera, viewTop));
       if (lives.value <= 0) {
-        _gameOver();
+        _finish(false);
         return;
       }
     }
   }
 
-  void _kill(Hazard h, String label) {
+  void _kill(Hazard h) {
     h.dead = true;
     kills++;
     world.add(Burst(at: h.hitbox.center.toVector2(), color: h.burstColor));
-    world.add(FloatingText(label, h.hitbox.topCenter.toVector2() - Vector2(0, 10),
+    world.add(FloatingText('+${GameConfig.killPoints}', h.hitbox.topCenter.toVector2() - Vector2(0, 10),
         color: const Color(0xFFFFEB3B)));
     h.removeFromParent();
   }
@@ -322,6 +319,7 @@ class _Shake extends Component {
       removeFromParent();
       return;
     }
-    camera.viewfinder.position = Vector2((_rnd.nextDouble() - 0.5) * 10, baseY + (_rnd.nextDouble() - 0.5) * 10);
+    camera.viewfinder.position =
+        Vector2((_rnd.nextDouble() - 0.5) * 10, baseY + (_rnd.nextDouble() - 0.5) * 10);
   }
 }

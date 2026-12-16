@@ -1,19 +1,16 @@
+/// 홈 화면에 보이는 요약.
 class HomeModel {
-  final String title;
-  final int count;
-
   const HomeModel({
-    this.title = 'Home',
-    this.count = 0,
+    this.coins = 0,
+    this.bestScore = 0,
+    this.unlockedStage = 1,
+    this.totalStages = 5,
+    this.skinName = '',
   });
 
-  HomeModel copyWith({
-    String? title,
-    int? count,
-  }) {
-    return HomeModel(
-      title: title ?? this.title,
-      count: count ?? this.count,
-    );
-  }
+  final int coins;
+  final int bestScore;
+  final int unlockedStage;
+  final int totalStages;
+  final String skinName;
 }

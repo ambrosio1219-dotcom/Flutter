@@ -25,7 +25,7 @@ class Background extends Component with HasGameReference<HeroDashGame> {
 
   @override
   void update(double dt) {
-    final speed = game.phase.value == GamePhase.menu ? 60.0 : game.speed;
+    final speed = game.speed;
     _far = (_far + speed * 0.12 * dt) % 520;
     _near = (_near + speed * 0.35 * dt) % 360;
     _ground = (_ground + speed * dt) % 48;

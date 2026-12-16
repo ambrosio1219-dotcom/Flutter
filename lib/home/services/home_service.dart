@@ -1,11 +1,15 @@
+import '../../core/models/progress.dart';
+import '../../core/models/skin.dart';
+import '../../core/models/stage_info.dart';
 import '../models/home_model.dart';
 
+/// 진행 상황을 홈 화면용 요약으로 바꾼다.
 class HomeService {
-  Future<HomeModel> fetchInitialData() async {
-    return const HomeModel();
-  }
-
-  HomeModel increment(HomeModel model) {
-    return model.copyWith(count: model.count + 1);
-  }
+  HomeModel summarize(Progress p) => HomeModel(
+        coins: p.coins,
+        bestScore: p.bestOverall,
+        unlockedStage: p.unlockedStage,
+        totalStages: StageInfo.all.length,
+        skinName: Skin.byId(p.selectedSkin).name,
+      );
 }

@@ -1,33 +1,29 @@
 import 'package:flutter/foundation.dart';
-import '../models/chat_model.dart';
+
+import '../models/chat_message.dart';
 import '../services/chat_service.dart';
 
 class ChatController extends ChangeNotifier {
+  ChatController({ChatService? service}) : _service = service ?? ChatService();
+
   final ChatService _service;
+  final List<ChatMessage> _messages = [];
 
-  ChatController({ChatService? service})
-      : _service = service ?? ChatService();
+  List<ChatMessage> get messages => List.unmodifiable(_messages);
 
-  ChatModel _state = const ChatModel();
-  bool _isLoading = false;
-
-  ChatModel get state => _state;
-  bool get isLoading => _isLoading;
-
-  Future<void> initialize() async {
-    _isLoading = true;
+  void initialize() {
+    _messages
+      ..clear()
+      ..add(ChatService.greeting);
     notifyListeners();
-
-    try {
-      _state = await _service.fetchInitialData();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
   }
 
-  void incrementCount() {
-    _state = _service.increment(_state);
+  Future<void> send(String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _messages.add(ChatMessage(fromMe: true, text: t));
+    notifyListeners();
+    _messages.add(await _service.reply(t));
     notifyListeners();
   }
 }
