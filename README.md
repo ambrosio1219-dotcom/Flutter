@@ -34,19 +34,40 @@ flutter run -d chrome        # 웹
 flutter test
 ```
 
-## 안드로이드 출시 빌드 (Windows PC)
-1. 업로드 키 만들기 (한 번만, 파일과 비밀번호는 잃어버리지 않게 따로 보관):
+## 안드로이드 빌드 (GitHub 자동 빌드)
+`hero-dash` 브랜치에 올릴 때마다 GitHub Actions(`.github/workflows/android-release.yml`)가
+테스트 → 안드로이드 빌드를 만든다. 결과는 GitHub 저장소 > Actions > 해당 실행 > 맨 아래 **Artifacts**.
+
+- 서명 키 Secrets가 없으면: 기기 테스트용 APK만 (`hero-dash-apk-test-번호`)
+- Secrets 4개를 넣으면: Play 업로드용 AAB(`hero-dash-aab-번호`) + 서명된 APK
+
+### 서명 키 만들고 넣기 (한 번만, Windows PC)
+1. 업로드 키 만들기. Android Studio에 들어 있는 keytool을 PowerShell에서 실행:
    ```
-   keytool -genkey -v -keystore %USERPROFILE%\upload-keystore.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkey -v -keystore $HOME\upload-keystore.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
    ```
-2. `android/key.properties` 파일 만들기 (저장소에 올라가지 않음):
+   비밀번호 두 번, 이름 등 질문에 답한다. `upload-keystore.jks` 파일과 비밀번호는 잃어버리면 안 되니 따로 보관한다 (저장소·채팅에 올리지 않기).
+2. 키 파일을 글자로 바꿔 클립보드에 복사:
    ```
-   storePassword=비밀번호
-   keyPassword=비밀번호
-   keyAlias=upload
-   storeFile=C:\\Users\\사용자이름\\upload-keystore.jks
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\upload-keystore.jks")) | Set-Clipboard
    ```
-3. `flutter build appbundle` → `build/app/outputs/bundle/release/app-release.aab` 를 Play Console에 업로드
+3. GitHub 저장소 > Settings > Secrets and variables > Actions > New repository secret 으로 4개 추가:
+   - `ANDROID_KEYSTORE_BASE64` : 2번에서 복사한 글자 (붙여넣기)
+   - `ANDROID_KEYSTORE_PASSWORD` : 1번 비밀번호
+   - `ANDROID_KEY_PASSWORD` : 1번 비밀번호 (따로 안 정했으면 같은 것)
+   - `ANDROID_KEY_ALIAS` : `upload`
+4. Actions > Android build > 가장 최근 실행 > Re-run all jobs (또는 hero-dash에 새로 올리기)
+5. 끝나면 Artifacts에서 `hero-dash-aab-번호`를 받아 압축을 풀고 `app-release.aab`를 Play Console 비공개 테스트에 올린다.
+
+### PC에서 직접 빌드할 때
+`android/key.properties` (저장소에 안 올라감):
+```
+storePassword=비밀번호
+keyPassword=비밀번호
+keyAlias=upload
+storeFile=C:\\Users\\사용자이름\\upload-keystore.jks
+```
+그다음 `flutter build appbundle` → `build/app/outputs/bundle/release/app-release.aab`
 
 앱 ID는 `io.github.ambrosio1219.herodash` (Play에 처음 올린 뒤에는 바꿀 수 없음).
 스토어용 512px 아이콘: `store/icon-512.png`
