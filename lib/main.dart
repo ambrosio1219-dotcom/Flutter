@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import 'game/game_screen.dart';
@@ -5,6 +7,8 @@ import 'game/game_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   setupSystemUi();
+  // 웹에서는 화면 읽기용 정보를 늘 켜 둔다 (캔버스 게임이라 이게 없으면 버튼을 못 찾는다).
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   runApp(const DevLifeApp());
 }
 

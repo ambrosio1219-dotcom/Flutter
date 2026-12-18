@@ -634,6 +634,27 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           ),
         ),
+        // 화면 읽기 프로그램과 키보드로도 방을 쓸 수 있게 물건마다 버튼 이름을 붙인다.
+        if (!started)
+          Positioned.fill(
+            child: Semantics(
+              button: true,
+              label: '방에 들어가기',
+              onTap: () => _tapRoom(const Offset(180, 600)),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        if (started && panel == Panel.none && menuFor == null)
+          for (final h in hotspots)
+            Positioned.fromRect(
+              rect: h.tap,
+              child: Semantics(
+                button: true,
+                label: h.label,
+                onTap: () => _tapRoom(h.tap.center),
+                child: const SizedBox.expand(),
+              ),
+            ),
         if (!started) ..._title(),
         if (started) _hud(),
         if (started && panel == Panel.none) _bubble(),
