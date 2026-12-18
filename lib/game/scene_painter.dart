@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'layout.dart';
+import 'decor.dart';
 import 'world.dart';
 
 /// 방 한 장면을 360 x 720 가상 픽셀에 그린다.
@@ -34,6 +35,9 @@ class ScenePainter extends CustomPainter {
       canvas.drawImage(art.guitarGone, const Offset(206, 192), _px);
     }
     _monitor(canvas, light);
+    for (final e in world.decor.entries) {
+      if (decorById(e.key).wall) paintDecor(canvas, e.key, e.value, world.t);
+    }
     _actors(canvas);
     _tint(canvas, light);
     _glows(canvas, light);
@@ -216,6 +220,15 @@ class ScenePainter extends CustomPainter {
       final name = w.catAwake ? (tail ? 'cat_sit0' : 'cat_sit1') : ((w.t * .8).floor().isEven ? 'cat_loaf0' : 'cat_loaf1');
       _sprite(c, name, w.cat);
     }));
+    // 산 소품
+    for (final e in w.decor.entries) {
+      final item = decorById(e.key);
+      if (item.wall) continue;
+      draws.add((e.value.dy, () {
+        paintDecor(c, e.key, e.value, w.t, musicOn: w.musicOn);
+        if (w.decorating) _outline(c, item.rectAt(e.value).inflate(3), w.dragging == e.key);
+      }));
+    }
     // 플레이어
     if (w.pose != Pose.desk && w.pose != Pose.out) {
       if (w.pose == Pose.sleep) {
@@ -238,6 +251,23 @@ class ScenePainter extends CustomPainter {
     draws.sort((a, b) => a.$1.compareTo(b.$1));
     for (final d in draws) {
       d.$2();
+    }
+  }
+
+  void _outline(Canvas c, Rect r, bool active) {
+    final p = Paint()..color = active ? const Color(0xffffe08a) : const Color(0xccfff3d6);
+    final on = (world.t * 4).floor().isEven;
+    for (var x = r.left; x < r.right; x += 4) {
+      if (((x - r.left) ~/ 4).isEven == on) {
+        c.drawRect(Rect.fromLTWH(x, r.top, 2, 1), p);
+        c.drawRect(Rect.fromLTWH(x, r.bottom, 2, 1), p);
+      }
+    }
+    for (var y = r.top; y < r.bottom; y += 4) {
+      if (((y - r.top) ~/ 4).isEven == on) {
+        c.drawRect(Rect.fromLTWH(r.left, y, 1, 2), p);
+        c.drawRect(Rect.fromLTWH(r.right, y, 1, 2), p);
+      }
     }
   }
 
@@ -270,6 +300,14 @@ class ScenePainter extends CustomPainter {
     if (world.floorLamp) {
       _glow(c, const Offset(336, 312), 96, const Color(0xffffb35c), .5 * dark + .06);
     }
+    final lights = world.decor['lights'];
+    if (lights != null) {
+      for (var i = 0; i < 16; i += 2) {
+        _glow(c, lights + Offset(-150.0 + i * 20, 6), 26, const Color(0xffffc46b), .32 * dark + .04);
+      }
+    }
+    final tank = world.decor['fishtank'];
+    if (tank != null) _glow(c, tank + const Offset(0, -24), 34, const Color(0xff6fd0ff), .3 * dark);
     // 창으로 들어오는 빛
     _glow(c, const Offset(107, 150), 120, const Color(0xffbcd0ff), .16 * light);
     // 화면이 너무 다 보이지 않게 가장자리를 살짝 어둡게

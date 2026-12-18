@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -12,6 +13,7 @@ import '../ui/desk_hub.dart';
 import '../ui/ide.dart';
 import '../ui/learn_views.dart';
 import '../ui/notebook.dart';
+import 'decor.dart';
 import '../ui/pixel.dart';
 import 'assets.dart';
 import 'layout.dart';
@@ -97,6 +99,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() {
       art = a;
       p = loaded;
+      world.decor = p.decor;
+      _applyFootprints();
       if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
       clock = p.minute.toDouble();
       world.startPose(Pose.desk); // 첫 화면: 책상에서 코딩 중
@@ -131,9 +135,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .1);
     _last = elapsed;
     if (art == null) return;
+    world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
     world.update(dt);
     if (started) {
-      if (panel == Panel.none && act == null && world.pose != Pose.sleep) {
+      if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating) {
         clock += dt * DayClock.minutesPerSecond;
         if (clock >= DayClock.endMinute) {
           clock = DayClock.endMinute - 1.0;
@@ -219,7 +224,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _start();
       return;
     }
-    if (act != null) return;
+    if (act != null || world.decorating) return;
     if (menuFor != null) {
       setState(() => menuFor = null);
     }
@@ -513,6 +518,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final first = !p.solved.contains(prob.id);
     final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) : 1;
     p.addStat(prob.stat, gain);
+    if (first) p.money += 3;
     p.solved.add(prob.id);
     p.todaySolved++;
     p.changeCondition(-6);
@@ -544,6 +550,122 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 화면 사진 도구에서 쓰는 지름길.
   @visibleForTesting
   void endDayForTest() => _endDay(slept: true);
+
+  // ───────── 방 꾸미기 ─────────
+
+  Offset? _grabOffset;
+
+  void _buyDecor(DecorItem item) {
+    if (p.decor.containsKey(item.id) || p.money < item.price) return;
+    p.money -= item.price;
+    p.decor[item.id] = item.home;
+    Sound.i.play('coin', volume: .5);
+    _save();
+    if (item.wall) {
+      _closePanel();
+      _say('${item.name}을(를) 걸었어요. 방이 한결 포근해요.');
+      world.emit('spark', item.home + const Offset(0, 8), count: 10, spread: 60);
+      return;
+    }
+    _startDecorating(select: item.id);
+  }
+
+  void _startDecorating({String? select}) {
+    setState(() {
+      panel = Panel.none;
+      menuFor = null;
+      world.decorating = true;
+      world.dragging = select;
+      world.path.clear();
+      if (world.pose == Pose.walk) world.pose = Pose.idle;
+    });
+  }
+
+  void _dragStart(Offset at) {
+    String? hit;
+    var bestY = -1.0;
+    for (final e in p.decor.entries) {
+      final item = decorById(e.key);
+      if (item.wall) continue;
+      if (item.rectAt(e.value).inflate(8).contains(at) && e.value.dy > bestY) {
+        hit = e.key;
+        bestY = e.value.dy;
+      }
+    }
+    world.dragging = hit;
+    _grabOffset = hit == null ? null : p.decor[hit]! - at;
+    if (hit != null) Sound.i.play('tap', volume: .4);
+  }
+
+  void _dragMove(Offset at, Offset delta) {
+    final id = world.dragging;
+    if (id == null || _grabOffset == null) return;
+    final item = decorById(id);
+    var foot = at + _grabOffset!;
+    final f = RoomLayout.floor;
+    foot = Offset(
+      foot.dx.clamp(f.left + item.size.width / 2, f.right - item.size.width / 2),
+      foot.dy.clamp(f.top + 8, f.bottom - 1),
+    );
+    // 가구 위나 물건 앞 서는 자리에는 못 둔다. 그럴 땐 가로·세로 중 되는 쪽으로만 미끄러진다.
+    final old = p.decor[id]!;
+    if (RoomLayout.canPlace(item.footprintAt(foot))) {
+      p.decor[id] = foot;
+    } else if (RoomLayout.canPlace(item.footprintAt(Offset(foot.dx, old.dy)))) {
+      p.decor[id] = Offset(foot.dx, old.dy);
+    } else if (RoomLayout.canPlace(item.footprintAt(Offset(old.dx, foot.dy)))) {
+      p.decor[id] = Offset(old.dx, foot.dy);
+    }
+  }
+
+  void _dragEnd() {
+    _grabOffset = null;
+  }
+
+  void _applyFootprints() {
+    RoomLayout.setDecorFootprints([
+      for (final e in p.decor.entries)
+        if (!decorById(e.key).wall) decorById(e.key).footprintAt(e.value),
+    ]);
+  }
+
+  void _finishDecorating() {
+    _applyFootprints();
+    if (!RoomLayout.walkable(world.player.dx, world.player.dy)) {
+      world.player = RoomLayout.clampToFloor(world.player);
+    }
+    setState(() {
+      world.decorating = false;
+      world.dragging = null;
+    });
+    Sound.i.play('ok', volume: .5);
+    _say(p.decor.isEmpty ? '언젠가 방을 꾸며 봐야지.' : '마음에 드는 방이 됐어요.');
+    _save();
+  }
+
+  List<Widget> _decorBar() {
+    return [
+      Positioned(
+        left: 12,
+        right: 12,
+        top: 56,
+        child: PixelBox(
+          fill: Pal.paper,
+          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('방 꾸미기', style: px(13, bold: true)),
+                const SizedBox(height: 2),
+                Text(p.decor.values.isEmpty ? '책장 공책에서 소품을 사 보세요.' : '소품을 손가락으로 끌어서 옮겨요.', style: px(10, color: Pal.inkSoft)),
+              ]),
+            ),
+            PixelButton(label: '다 했어요', onTap: _finishDecorating, size: 11),
+          ]),
+        ),
+      ),
+    ];
+  }
 
   void _sideProject() {
     p.sideProject = min(10, p.sideProject + 1);
@@ -620,6 +742,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tapRoom(d.localPosition),
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: world.decorating ? (d) => _dragStart(d.localPosition) : null,
+            onPanUpdate: world.decorating ? (d) => _dragMove(d.localPosition, d.delta) : null,
+            onPanEnd: world.decorating ? (_) => _dragEnd() : null,
             child: CustomPaint(
               painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
             ),
@@ -644,7 +770,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               child: const SizedBox.expand(),
             ),
           ),
-        if (started && panel == Panel.none && menuFor == null)
+        if (started && panel == Panel.none && menuFor == null && !world.decorating)
           for (final h in hotspots)
             Positioned.fromRect(
               rect: h.tap,
@@ -657,7 +783,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
         if (!started) ..._title(),
         if (started) _hud(),
-        if (started && panel == Panel.none) _bubble(),
+        if (started && panel == Panel.none && !world.decorating) _bubble(),
+        if (world.decorating) ..._decorBar(),
         if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
         if (panel == Panel.notebook)
           Positioned(
@@ -679,6 +806,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 _openProblem(prob);
               },
               onClose: _closePanel,
+              onBuy: _buyDecor,
+              onArrange: _startDecorating,
             ),
           ),
         if (panel == Panel.summary) _summary(),

@@ -37,6 +37,12 @@ class World {
   final Offset cat = const Offset(182, 446);
 
   bool floorLamp = true;
+
+  /// 방에 놓인 소품 (진행 상황의 지도를 그대로 쓴다).
+  Map<String, Offset> decor = {};
+  bool decorating = false;
+  String? dragging;
+  bool musicOn = false;
   double typing = 0; // 모니터 코드가 흐르는 정도
   final List<Particle> particles = [];
   final List<Offset> markers = []; // 처음 날에 눌러 볼 곳을 알려 주는 화살표

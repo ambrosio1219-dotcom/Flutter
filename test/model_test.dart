@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hero_dash/game/decor.dart';
 import 'package:hero_dash/game/layout.dart';
 import 'package:hero_dash/model/progress.dart';
 
@@ -74,6 +75,30 @@ void main() {
       expect(path, isNotEmpty, reason: h.id);
       expect(path.last, h.stand, reason: h.id);
       expect(RoomLayout.walkable(h.stand.dx, h.stand.dy), isTrue, reason: '${h.id} 서는 자리');
+    }
+  });
+
+  test('소품은 처음 자리에 둘 수 있고, 저장하면 자리가 남는다', () {
+    for (final d in decorItems) {
+      if (d.wall) continue;
+      expect(RoomLayout.canPlace(d.footprintAt(d.home)), isTrue, reason: d.id);
+    }
+    final p = Progress()..decor['beanbag'] = const Offset(210, 580);
+    expect(Progress.decode(p.encode()).decor['beanbag'], const Offset(210, 580));
+  });
+
+  test('소품을 놓아도 모든 물건까지 걸어갈 수 있다', () {
+    RoomLayout.setDecorFootprints([
+      for (final d in decorItems)
+        if (!d.wall) d.footprintAt(d.home),
+    ]);
+    addTearDown(() => RoomLayout.setDecorFootprints(const []));
+    for (final h in hotspots) {
+      final path = PathFinder.find(const Offset(180, 560), h.stand);
+      expect(path.last, h.stand, reason: h.id);
+      for (final pt in path) {
+        expect(RoomLayout.walkable(pt.dx, pt.dy), isTrue, reason: '${h.id} $pt');
+      }
     }
   });
 }

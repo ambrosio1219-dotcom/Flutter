@@ -25,10 +25,36 @@ class RoomLayout {
     Rect.fromLTRB(150, 426, 214, 458), // 고양이 방석
   ];
 
-  static bool walkable(double x, double y) {
-    if (!floor.contains(Offset(x, y))) return false;
+  /// 산 소품이 차지한 바닥. 소품을 옮기면 다시 채운다.
+  static List<Rect> extra = const [];
+
+  static bool walkable(double x, double y, {bool withDecor = true}) {
+    final o = Offset(x, y);
+    if (!floor.contains(o)) return false;
     for (final r in blocked) {
-      if (r.contains(Offset(x, y))) return false;
+      if (r.contains(o)) return false;
+    }
+    if (withDecor) {
+      for (final r in extra) {
+        if (r.contains(o)) return false;
+      }
+    }
+    return true;
+  }
+
+  /// 소품의 바닥 자리를 길찾기에 반영한다.
+  static void setDecorFootprints(List<Rect> rects) {
+    extra = rects;
+    PathFinder.reset();
+  }
+
+  /// 소품을 이 자리에 둘 수 있는지. 가구 위나 물건 앞 서는 자리는 안 된다.
+  static bool canPlace(Rect footprint) {
+    for (final pt in [footprint.bottomLeft, footprint.bottomRight, footprint.topLeft, footprint.topRight, footprint.center]) {
+      if (!walkable(pt.dx, pt.dy, withDecor: false)) return false;
+    }
+    for (final h in hotspots) {
+      if (footprint.inflate(6).contains(h.stand)) return false;
     }
     return true;
   }
@@ -93,6 +119,8 @@ class PathFinder {
   static final int cols = (RoomLayout.width / cell).ceil();
   static final int rows = (RoomLayout.height / cell).ceil();
   static List<bool>? _open;
+
+  static void reset() => _open = null;
 
   static List<bool> get open => _open ??= List.generate(cols * rows, (i) {
         final x = (i % cols) * cell + cell / 2;

@@ -1,16 +1,27 @@
 import 'package:flutter/widgets.dart';
 
+import '../game/decor.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
 import 'pixel.dart';
 
 /// 책장의 공책: 개념 도감, 오답 노트, 나의 성장.
 class Notebook extends StatefulWidget {
-  const Notebook({super.key, required this.progress, required this.onConcept, required this.onRetry, required this.onClose});
+  const Notebook({
+    super.key,
+    required this.progress,
+    required this.onConcept,
+    required this.onRetry,
+    required this.onClose,
+    required this.onBuy,
+    required this.onArrange,
+  });
   final Progress progress;
   final void Function(Concept c) onConcept;
   final void Function(Problem p) onRetry;
   final VoidCallback onClose;
+  final void Function(DecorItem item) onBuy;
+  final VoidCallback onArrange;
 
   @override
   State<Notebook> createState() => _NotebookState();
@@ -21,7 +32,7 @@ class _NotebookState extends State<Notebook> {
 
   @override
   Widget build(BuildContext context) {
-    const tabs = ['개념 도감', '오답 노트', '나의 성장'];
+    const tabs = ['개념 도감', '오답 노트', '나의 성장', '꾸미기'];
     return CustomPaint(
       painter: _PaperPainter(),
       child: Padding(
@@ -33,8 +44,8 @@ class _NotebookState extends State<Notebook> {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => setState(() => tab = i),
                 child: Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  margin: const EdgeInsets.only(right: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
                   color: tab == i ? Pal.note : Pal.paperDark,
                   child: Text(tabs[i], style: px(11, bold: tab == i)),
                 ),
@@ -47,9 +58,55 @@ class _NotebookState extends State<Notebook> {
             ),
           ]),
           Container(height: 2, color: Pal.ink),
-          Expanded(child: [_codex, _wrong, _growth][tab]()),
+          Expanded(child: [_codex, _wrong, _growth, _shop][tab]()),
         ]),
       ),
+    );
+  }
+
+  Widget _shop() {
+    final p = widget.progress;
+    final movable = p.decor.keys.any((id) => !decorById(id).wall);
+    return ListView(padding: const EdgeInsets.only(top: 8), children: [
+      Row(children: [
+        Expanded(child: Text('내 코인 ${p.money}', style: px(12, bold: true))),
+        if (movable) PixelButton(label: '배치 바꾸기', onTap: widget.onArrange, size: 10),
+      ]),
+      const SizedBox(height: 4),
+      Text('문제를 처음 풀면 3코인, 사이드 프로젝트는 5코인.', style: px(10, color: Pal.inkSoft)),
+      const SizedBox(height: 8),
+      for (final item in decorItems) _shopRow(item, p.decor.containsKey(item.id), p.money >= item.price),
+    ]);
+  }
+
+  Widget _shopRow(DecorItem item, bool owned, bool affordable) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(6),
+      color: Pal.paperDark,
+      child: Row(children: [
+        SizedBox(
+          width: 52,
+          height: 44,
+          child: CustomPaint(painter: _DecorPreview(item)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(item.name, style: px(12, bold: true)),
+            Text(item.blurb, style: px(10, color: Pal.inkSoft)),
+          ]),
+        ),
+        const SizedBox(width: 4),
+        if (owned)
+          Text('방에 있어요', style: px(10, color: Pal.teal))
+        else
+          PixelButton(
+            label: '${item.price}코인',
+            size: 10,
+            onTap: affordable ? () => widget.onBuy(item) : null,
+          ),
+      ]),
     );
   }
 
@@ -185,4 +242,33 @@ class _PaperPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _DecorPreview extends CustomPainter {
+  _DecorPreview(this.item);
+  final DecorItem item;
+
+  @override
+  void paint(Canvas c, Size s) {
+    if (item.wall) {
+      // 줄 전구는 가운데 일부만 보여 준다.
+      c.save();
+      c.clipRect(Offset.zero & s);
+      c.translate(s.width / 2, 8);
+      c.scale(1.4);
+      paintDecor(c, item.id, Offset.zero, 0);
+      c.restore();
+      return;
+    }
+    final scale = (s.height - 4) / item.size.height;
+    final k = scale.clamp(0.6, 2.0);
+    c.save();
+    c.translate(s.width / 2, s.height - 2);
+    c.scale(k);
+    paintDecor(c, item.id, Offset.zero, 1.2);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _DecorPreview o) => o.item != item;
 }

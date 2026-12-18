@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' show Offset;
 
 /// 능력치 네 가지.
 enum Stat { front, back, algo, team }
@@ -74,6 +75,9 @@ class Progress {
   int todayRest = 0;
   final Map<Stat, int> todayStats = {};
 
+  /// 산 소품과 놓인 자리 (발밑 가운데).
+  final Map<String, Offset> decor = {};
+
   int get statTotal => stats.values.fold(0, (a, b) => a + b);
 
   Career get career {
@@ -137,6 +141,7 @@ class Progress {
         'intro': seenIntro,
         'side': sideProject,
         'inspire': inspire,
+        'decor': {for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()]},
       };
 
   static Progress fromJson(Map<String, dynamic> j) {
@@ -166,6 +171,15 @@ class Progress {
     p.seenIntro = j['intro'] == true;
     p.sideProject = (j['side'] as num?)?.toInt() ?? 0;
     p.inspire = (j['inspire'] as num?)?.toInt() ?? 1;
+    final d = j['decor'];
+    if (d is Map) {
+      for (final e in d.entries) {
+        final v = e.value;
+        if (v is List && v.length == 2) {
+          p.decor[e.key as String] = Offset((v[0] as num).toDouble(), (v[1] as num).toDouble());
+        }
+      }
+    }
     return p;
   }
 
