@@ -2,10 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/progress_scope.dart';
 import '../../core/widgets/game_ui.dart';
-import '../../core/widgets/hero_preview.dart';
 import '../controllers/shop_controller.dart';
 
-/// 10. 상점: 동전으로 캐릭터 사기.
+/// 상점: 동전으로 패드 색 사기.
 class ShopPage extends StatefulWidget {
   const ShopPage({super.key});
 
@@ -46,14 +45,15 @@ class _ShopPageState extends State<ShopPage> {
                   runSpacing: 12,
                   alignment: WrapAlignment.center,
                   children: [
-                    for (final s in c.skins)
+                    for (final s in c.themes)
                       GamePanel(
                         padding: const EdgeInsets.all(8),
                         child: SizedBox(
-                          width: 130,
+                          width: 200,
                           child: Column(
                             children: [
-                              HeroPreview(skin: s, size: 60, animate: false),
+                              PadRowPreview(theme: s, size: 24),
+                              const SizedBox(height: 4),
                               Text(s.name, style: gameText(14, weight: FontWeight.w700)),
                               const SizedBox(height: 6),
                               GameButton(
@@ -64,8 +64,8 @@ class _ShopPageState extends State<ShopPage> {
                                         ? '사용하기'
                                         : '${s.price}',
                                 icon: c.owns(s) ? null : Icons.monetization_on_rounded,
-                                width: 120,
-                                color: c.owns(s) ? const Color(0xFF43A047) : const Color(0xFFF9A825),
+                                width: 150,
+                                color: c.owns(s) ? const Color(0xFF2E9D6B) : const Color(0xFFC98A1B),
                                 onTap: c.isSelected(s) ? null : () => c.tap(s),
                               ),
                             ],

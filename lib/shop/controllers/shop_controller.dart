@@ -1,29 +1,29 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/controllers/progress_controller.dart';
-import '../../core/models/skin.dart';
+import '../../core/models/pad_theme.dart';
 
-/// 상점: 게임 동전으로 캐릭터를 산다 (진짜 돈 결제 없음).
+/// 상점: 게임 동전으로 패드 색을 산다 (진짜 돈 결제 없음).
 class ShopController extends ChangeNotifier {
   ShopController(this._progress);
   final ProgressController _progress;
   String? message;
 
-  List<Skin> get skins => Skin.all;
+  List<PadTheme> get themes => PadTheme.all;
   int get coins => _progress.state.coins;
-  bool owns(Skin s) => _progress.ownsSkin(s.id);
-  bool isSelected(Skin s) => _progress.state.selectedSkin == s.id;
+  bool owns(PadTheme t) => _progress.ownsTheme(t.id);
+  bool isSelected(PadTheme t) => _progress.state.selectedTheme == t.id;
 
   void initialize() => _progress.addListener(notifyListeners);
 
-  void tap(Skin s) {
-    if (owns(s)) {
-      _progress.selectSkin(s.id);
-      message = '${s.name}(으)로 바꿨어요';
-    } else if (_progress.buySkin(s)) {
-      message = '${s.name}을(를) 샀어요!';
+  void tap(PadTheme t) {
+    if (owns(t)) {
+      _progress.selectTheme(t.id);
+      message = '${t.name}(으)로 바꿨어요';
+    } else if (_progress.buyTheme(t)) {
+      message = '${t.name}을(를) 샀어요!';
     } else {
-      message = '동전이 ${s.price - coins}개 모자라요';
+      message = '동전이 ${t.price - coins}개 모자라요';
     }
     notifyListeners();
   }

@@ -1,13 +1,12 @@
 import 'package:flutter/widgets.dart';
 
 /// 화면 주소 모음. 동선:
-/// 메인 → 홈 → 스테이지 선택 → 캐릭터 선택 → 게임 방법 → 플레이 → 결과 → 보상 → 성공 → 홈
-/// 홈에서 따로: 상점, 기록, 설정, 채팅 (각 화면에서 홈으로 돌아옴)
+/// 메인 → 홈 → 곡 선택 → 게임 방법 → 연주 → 결과 → 보상 → 성공 → 홈
+/// 홈에서 따로: 상점, 기록, 설정(박자 맞추기·크레딧), 채팅 (각 화면에서 홈으로 돌아옴)
 class AppRoutes {
   static const title = '/';
   static const home = '/home';
-  static const stage = '/stage';
-  static const character = '/character';
+  static const songs = '/songs';
   static const guide = '/guide';
   static const play = '/play';
   static const result = '/result';
@@ -16,6 +15,8 @@ class AppRoutes {
   static const shop = '/shop';
   static const ranking = '/ranking';
   static const settings = '/settings';
+  static const calibration = '/calibration';
+  static const credits = '/credits';
   static const chat = '/chat';
 
   /// 쌓인 화면을 닫고 홈으로 돌아간다.

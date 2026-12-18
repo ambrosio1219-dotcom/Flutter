@@ -1,5 +1,5 @@
-# 히어로 대시 안드로이드 빌드
-# hero-dash 브랜치에 올릴 때마다 테스트하고 안드로이드 빌드를 만든다.
+# 안드로이드 빌드 (히어로 대시 → 드럼 리듬 게임)
+# hero-dash, drum-rhythm 브랜치에 올릴 때마다 테스트하고 안드로이드 빌드를 만든다.
 # - 서명 키(Secrets 4개)가 있으면: Google Play에 올릴 AAB + 설치용 APK
 # - 없으면: 기기 테스트용 APK만 (디버그 키 서명, Play에는 못 올림)
 # 결과 파일은 Actions 실행 화면 맨 아래 Artifacts 에서 받는다.
@@ -7,7 +7,7 @@ name: Android build
 
 on:
   push:
-    branches: [hero-dash]
+    branches: [hero-dash, drum-rhythm]
   workflow_dispatch:
 
 permissions:
@@ -77,14 +77,14 @@ jobs:
         if: env.HAS_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: hero-dash-aab-${{ github.run_number }}
+          name: ${{ github.ref_name }}-aab-${{ github.run_number }}
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
       - name: APK 올리기
         uses: actions/upload-artifact@v4
         with:
-          name: hero-dash-apk-${{ env.HAS_KEY == 'true' && 'signed' || 'test' }}-${{ github.run_number }}
+          name: ${{ github.ref_name }}-apk-${{ env.HAS_KEY == 'true' && 'signed' || 'test' }}-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 

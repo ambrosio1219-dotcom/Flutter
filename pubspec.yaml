@@ -1,5 +1,5 @@
 name: hero_dash
-description: "Hero Dash - 탭 한 번으로 점프·공격하는 횡스크롤 러너"
+description: "노래에 맞춰 6개 드럼 패드를 치는 리듬 게임"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -7,10 +7,9 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  flame: ^1.38.2
-  flame_audio: ^2.12.2
   flutter:
     sdk: flutter
+  flutter_soloud: ^5.6.0
   material_ui: ^1.1.0
   shared_preferences: ^2.5.6
 
@@ -23,3 +22,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/
+    - assets/drums/
+    - assets/songs/

@@ -6,7 +6,7 @@ import '../models/progress.dart';
 
 /// 진행 상황을 기기(웹은 브라우저 저장소)에 읽고 쓴다.
 class ProgressService {
-  static const _key = 'hero_dash_progress_v1';
+  static const _key = 'drum_rhythm_progress_v1';
 
   Future<Progress> load() async {
     try {

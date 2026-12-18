@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/run_models.dart';
-import '../../core/models/stage_info.dart';
+import '../../core/feedback_scope.dart';
+import '../../core/services/game_audio.dart';
 import '../../core/progress_scope.dart';
 import '../../core/routes.dart';
 import '../../core/widgets/game_ui.dart';
 import '../controllers/reward_controller.dart';
 
-/// 8. 보상 받기. 클리어했으면 다음은 성공 화면.
+/// 6. 보상 받기. 클리어했으면 다음은 성공 화면.
 class RewardPage extends StatefulWidget {
   const RewardPage({super.key, required this.result});
   final RunResult result;
@@ -34,7 +35,7 @@ class _RewardPageState extends State<RewardPage> {
   void _next() {
     final c = _controller!;
     if (c.result.cleared) {
-      Navigator.of(context).pushReplacementNamed(AppRoutes.success, arguments: c.openedStage);
+      Navigator.of(context).pushReplacementNamed(AppRoutes.success, arguments: c.openedSong != null);
     } else {
       AppRoutes.goHome(context);
     }
@@ -69,7 +70,7 @@ class _RewardPageState extends State<RewardPage> {
                       width: 300,
                       child: Column(
                         children: [
-                          _Line('모은 동전', '+${c.result.coins}'),
+                          _Line('점수 동전', '+${c.result.coins}'),
                           if (c.bonus > 0) _Line('클리어 보너스', '+${c.bonus}'),
                           const Divider(color: Colors.white54),
                           _Line('합계', '+${c.total}'),
@@ -78,11 +79,8 @@ class _RewardPageState extends State<RewardPage> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  if (c.claimed && c.openedStage != null)
-                    Text(
-                      '새 스테이지 열림: STAGE ${c.openedStage} ${StageInfo.byNumber(c.openedStage!).name}',
-                      style: gameText(16, color: const Color(0xFFFFEB3B)),
-                    ),
+                  if (c.claimed && c.openedSong != null)
+                    Text('새 곡이 열렸어요!', key: const Key('reward-opened'), style: gameText(16, color: const Color(0xFFFDE68A))),
                   const SizedBox(height: 10),
                   if (!c.claimed)
                     GameButton(
@@ -90,7 +88,10 @@ class _RewardPageState extends State<RewardPage> {
                       label: '받기',
                       icon: Icons.monetization_on_rounded,
                       color: const Color(0xFFF9A825),
-                      onTap: c.claim,
+                      onTap: () {
+                        c.claim();
+                        FeedbackScope.maybeOf(context)?.sfx(Sfx.coin);
+                      },
                     )
                   else
                     GameButton(

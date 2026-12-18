@@ -1,15 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback_scope.dart';
+import '../models/pad_theme.dart';
+import '../models/song.dart';
 import '../progress_scope.dart';
 import '../routes.dart';
+
+/// 기본 버튼 색 (분홍빛 노을).
+const kAccent = Color(0xFFD9467A);
+
+/// 보조 버튼 색.
+const kSecondary = Color(0xFF4C4C9D);
 
 const kShadow = [Shadow(color: Color(0xAA000000), offset: Offset(2, 2), blurRadius: 2)];
 
 TextStyle gameText(double size, {Color color = Colors.white, FontWeight weight = FontWeight.w900}) =>
     TextStyle(color: color, fontSize: size, fontWeight: weight, shadows: kShadow);
 
-/// 모든 메뉴 화면의 공통 틀: 하늘 배경, 위쪽 제목줄(홈 버튼·동전).
+/// 모든 메뉴 화면의 공통 틀: 새벽 하늘 배경, 위쪽 제목줄(홈 버튼·동전).
 class GameScreen extends StatelessWidget {
   const GameScreen({
     super.key,
@@ -40,8 +48,8 @@ class GameScreen extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF5EC8F2), Color(0xFFBDEBFF), Color(0xFF4E9C6B)],
-            stops: [0, 0.7, 1],
+            colors: [Color(0xFF0B1026), Color(0xFF2A2463), Color(0xFF6B3F7A), Color(0xFFE08E79)],
+            stops: [0, 0.45, 0.8, 1],
           ),
         ),
         child: SafeArea(
@@ -117,7 +125,7 @@ class GameButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon,
-    this.color = const Color(0xFFE53935),
+    this.color = kAccent,
     this.width = 220,
   });
 
@@ -211,6 +219,33 @@ class GamePanel extends StatelessWidget {
         border: Border.all(color: const Color(0x66FFFFFF), width: 2),
       ),
       child: child,
+    );
+  }
+}
+
+/// 패드 6개를 작게 보여 준다 (메인·상점).
+class PadRowPreview extends StatelessWidget {
+  const PadRowPreview({super.key, required this.theme, this.size = 34});
+  final PadTheme theme;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final p in Pad.values)
+          Container(
+            width: size,
+            height: size,
+            margin: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: theme.colorOf(p).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(size * 0.3),
+              border: Border.all(color: Colors.white70, width: 1.5),
+            ),
+          ),
+      ],
     );
   }
 }
