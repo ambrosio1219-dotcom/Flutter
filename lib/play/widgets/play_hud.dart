@@ -37,7 +37,10 @@ class PlayHud extends StatelessWidget {
                 Expanded(
                   child: Column(
                     children: [
-                      Text('STAGE ${game.stage.number} · ${game.stage.name}', style: gameText(13, weight: FontWeight.w700)),
+                      Text(
+                        'STAGE ${game.stage.number} · ${game.stage.name}',
+                        style: gameText(13, weight: FontWeight.w700),
+                      ),
                       const SizedBox(height: 4),
                       ValueListenableBuilder<double>(
                         valueListenable: game.progress,
@@ -56,9 +59,24 @@ class PlayHud extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                ValueListenableBuilder<int>(
-                  valueListenable: game.score,
-                  builder: (_, s, _) => Text('$s', style: gameText(24)),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    ValueListenableBuilder<int>(
+                      valueListenable: game.score,
+                      builder: (_, s, _) => Text('$s', key: const Key('play-score'), style: gameText(24)),
+                    ),
+                    ValueListenableBuilder<int>(
+                      valueListenable: game.combo,
+                      builder: (_, c, _) => c < 2
+                          ? const SizedBox.shrink()
+                          : Text(
+                              '콤보 x${c.clamp(2, GameConfig.maxComboMultiplier)}',
+                              key: const Key('play-combo'),
+                              style: gameText(15, color: const Color(0xFFFFEB3B)),
+                            ),
+                    ),
+                  ],
                 ),
                 const SizedBox(width: 8),
                 RoundIconButton(
@@ -74,7 +92,9 @@ class PlayHud extends StatelessWidget {
             valueListenable: game.banner,
             builder: (_, text, _) => text == null
                 ? const SizedBox.shrink()
-                : Center(child: Text(text, style: gameText(40, color: const Color(0xFFFFEB3B)))),
+                : Center(
+                    child: Text(text, style: gameText(40, color: const Color(0xFFFFEB3B))),
+                  ),
           ),
         ],
       ),
@@ -84,8 +104,9 @@ class PlayHud extends StatelessWidget {
 
 /// 일시정지 창: 계속하기 / 그만하고 홈으로.
 class PauseMenu extends StatelessWidget {
-  const PauseMenu({super.key, required this.onResume, required this.onQuit});
+  const PauseMenu({super.key, required this.onResume, required this.onRestart, required this.onQuit});
   final VoidCallback onResume;
+  final VoidCallback onRestart;
   final VoidCallback onQuit;
 
   @override
@@ -99,7 +120,20 @@ class PauseMenu extends StatelessWidget {
             children: [
               Text('일시정지', style: gameText(30)),
               const SizedBox(height: 12),
-              GameButton(key: const Key('pause-resume'), label: '계속하기', icon: Icons.play_arrow_rounded, onTap: onResume),
+              GameButton(
+                key: const Key('pause-resume'),
+                label: '계속하기',
+                icon: Icons.play_arrow_rounded,
+                onTap: onResume,
+              ),
+              const SizedBox(height: 8),
+              GameButton(
+                key: const Key('pause-restart'),
+                label: '처음부터',
+                icon: Icons.replay_rounded,
+                color: const Color(0xFFF9A825),
+                onTap: onRestart,
+              ),
               const SizedBox(height: 8),
               GameButton(
                 key: const Key('pause-quit'),

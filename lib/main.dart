@@ -4,10 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'character/pages/character_page.dart';
 import 'chat/pages/chat_page.dart';
+import 'core/controllers/feedback_controller.dart';
 import 'core/controllers/progress_controller.dart';
+import 'core/feedback_scope.dart';
 import 'core/models/run_models.dart';
 import 'core/progress_scope.dart';
 import 'core/routes.dart';
+import 'core/services/feedback_service.dart';
 import 'guide/pages/guide_page.dart';
 import 'home/pages/home_page.dart';
 import 'play/pages/play_page.dart';
@@ -23,22 +26,26 @@ import 'title/pages/title_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) {
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
   final progress = ProgressController();
   await progress.initialize();
-  runApp(HeroDashApp(progress: progress));
+  final feedback = FeedbackController(progress: progress, sound: FlameSoundPlayer(), haptics: SystemHaptics());
+  // 효과음은 뒤에서 미리 불러 둔다 (기다리지 않고 바로 첫 화면).
+  feedback.initialize();
+  runApp(HeroDashApp(progress: progress, feedback: feedback));
 }
 
 /// 앱 전체: 진행 상황을 나눠 주고, 화면 이동 길을 정한다.
 class HeroDashApp extends StatelessWidget {
-  const HeroDashApp({super.key, required this.progress, this.playSeed});
+  HeroDashApp({super.key, required this.progress, FeedbackController? feedback, this.playSeed})
+    : feedback = feedback ?? FeedbackController.silent(progress);
 
   final ProgressController progress;
+
+  /// 소리·진동. 넘기지 않으면 소리 없이 동작한다 (테스트).
+  final FeedbackController feedback;
 
   /// 테스트에서 장애물 배치를 고정할 때.
   final int? playSeed;
@@ -88,13 +95,16 @@ class HeroDashApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ProgressScope(
       controller: progress,
-      child: MaterialApp(
-        title: 'Hero Dash',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: const Color(0xFFE53935), useMaterial3: true),
-        onGenerateRoute: _route,
-        // 웹 주소가 무엇이든 언제나 메인 화면에서 시작한다.
-        onGenerateInitialRoutes: (_) => [_route(const RouteSettings(name: AppRoutes.title))],
+      child: FeedbackScope(
+        controller: feedback,
+        child: MaterialApp(
+          title: 'Hero Dash',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(colorSchemeSeed: const Color(0xFFE53935), useMaterial3: true),
+          onGenerateRoute: _route,
+          // 웹 주소가 무엇이든 언제나 메인 화면에서 시작한다.
+          onGenerateInitialRoutes: (_) => [_route(const RouteSettings(name: AppRoutes.title))],
+        ),
       ),
     );
   }

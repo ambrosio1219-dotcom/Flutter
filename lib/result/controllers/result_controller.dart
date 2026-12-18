@@ -11,9 +11,12 @@ class ResultController {
 
   StageInfo get stage => StageInfo.byNumber(result.setup.stageNumber);
 
+  /// 새 기록인지 먼저 계산만 한다 (화면을 그리는 중에는 저장하지 않는다).
   void initialize() {
     final before = _progress.state.bestByStage[stage.number] ?? 0;
     isNewBest = result.score > before;
-    _progress.recordBest(result);
   }
+
+  /// 화면이 다 그려진 뒤에 기록을 남긴다.
+  void saveBest() => _progress.recordBest(result);
 }

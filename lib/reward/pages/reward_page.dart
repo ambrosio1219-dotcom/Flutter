@@ -43,55 +43,64 @@ class _RewardPageState extends State<RewardPage> {
   @override
   Widget build(BuildContext context) {
     final c = _controller!;
-    return GameScreen(
-      title: '보상',
-      step: '5/6',
-      showHome: false,
-      child: ListenableBuilder(
-        listenable: c,
-        builder: (context, _) => Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.card_giftcard_rounded, size: 64, color: Color(0xFFFFEB3B)),
-                GamePanel(
-                  child: SizedBox(
-                    width: 300,
-                    child: Column(
-                      children: [
-                        _Line('모은 동전', '+${c.result.coins}'),
-                        if (c.bonus > 0) _Line('클리어 보너스', '+${c.bonus}'),
-                        const Divider(color: Colors.white54),
-                        _Line('합계', '+${c.total}'),
-                      ],
+    // 안드로이드 뒤로 가기: 아직 안 받았으면 받고 다음으로 넘어간다.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        c.claim();
+        _next();
+      },
+      child: GameScreen(
+        title: '보상',
+        step: '5/6',
+        showHome: false,
+        child: ListenableBuilder(
+          listenable: c,
+          builder: (context, _) => Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.card_giftcard_rounded, size: 64, color: Color(0xFFFFEB3B)),
+                  GamePanel(
+                    child: SizedBox(
+                      width: 300,
+                      child: Column(
+                        children: [
+                          _Line('모은 동전', '+${c.result.coins}'),
+                          if (c.bonus > 0) _Line('클리어 보너스', '+${c.bonus}'),
+                          const Divider(color: Colors.white54),
+                          _Line('합계', '+${c.total}'),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                if (c.claimed && c.openedStage != null)
-                  Text(
-                    '새 스테이지 열림: STAGE ${c.openedStage} ${StageInfo.byNumber(c.openedStage!).name}',
-                    style: gameText(16, color: const Color(0xFFFFEB3B)),
-                  ),
-                const SizedBox(height: 10),
-                if (!c.claimed)
-                  GameButton(
-                    key: const Key('reward-claim'),
-                    label: '받기',
-                    icon: Icons.monetization_on_rounded,
-                    color: const Color(0xFFF9A825),
-                    onTap: c.claim,
-                  )
-                else
-                  GameButton(
-                    key: const Key('reward-next'),
-                    label: c.result.cleared ? '다음' : '홈으로',
-                    icon: c.result.cleared ? Icons.arrow_forward_rounded : Icons.home_rounded,
-                    onTap: _next,
-                  ),
-              ],
+                  const SizedBox(height: 10),
+                  if (c.claimed && c.openedStage != null)
+                    Text(
+                      '새 스테이지 열림: STAGE ${c.openedStage} ${StageInfo.byNumber(c.openedStage!).name}',
+                      style: gameText(16, color: const Color(0xFFFFEB3B)),
+                    ),
+                  const SizedBox(height: 10),
+                  if (!c.claimed)
+                    GameButton(
+                      key: const Key('reward-claim'),
+                      label: '받기',
+                      icon: Icons.monetization_on_rounded,
+                      color: const Color(0xFFF9A825),
+                      onTap: c.claim,
+                    )
+                  else
+                    GameButton(
+                      key: const Key('reward-next'),
+                      label: c.result.cleared ? '다음' : '홈으로',
+                      icon: c.result.cleared ? Icons.arrow_forward_rounded : Icons.home_rounded,
+                      onTap: _next,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -107,9 +116,11 @@ class _Line extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: Text(label, style: gameText(17, weight: FontWeight.w700))),
-          Text(value, style: gameText(17, color: const Color(0xFFFFEB3B))),
-        ],
-      );
+    children: [
+      Expanded(
+        child: Text(label, style: gameText(17, weight: FontWeight.w700)),
+      ),
+      Text(value, style: gameText(17, color: const Color(0xFFFFEB3B))),
+    ],
+  );
 }

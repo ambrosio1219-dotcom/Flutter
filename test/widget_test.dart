@@ -1,8 +1,10 @@
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hero_dash/core/controllers/feedback_controller.dart';
 import 'package:hero_dash/core/controllers/progress_controller.dart';
 import 'package:hero_dash/core/models/run_models.dart';
+import 'package:hero_dash/core/services/feedback_service.dart';
 import 'package:hero_dash/core/services/progress_service.dart';
 import 'package:hero_dash/game/config.dart';
 import 'package:hero_dash/game/hero_dash_game.dart';
@@ -23,7 +25,8 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {
-  await tester.tap(find.byKey(Key(key)));
+  // 화면 전환 중 아래에 깔린 화면의 같은 버튼은 빼고, 눌리는 것만 찾는다.
+  await tester.tap(find.byKey(Key(key)).hitTestable());
   await _settle(tester);
 }
 
@@ -239,5 +242,121 @@ void main() {
     expect(got, isNotNull);
     expect(got!.cleared, isTrue);
     expect(got!.meters, game.stage.goalMeters);
+  });
+
+  Future<void> toPlay(WidgetTester tester) async {
+    await _tap(tester, 'title-home');
+    await _tap(tester, 'home-start');
+    await _tap(tester, 'stage-1');
+    await _tap(tester, 'character-next');
+    await _tap(tester, 'guide-go');
+  }
+
+  testWidgets('흐름 화면의 뒤로 버튼은 한 단계씩 돌아가고, 잠긴 스테이지는 이유를 알려 준다', (tester) async {
+    final progress = await _progress();
+    await tester.pumpWidget(HeroDashApp(progress: progress, playSeed: 1));
+    await _settle(tester);
+    await _tap(tester, 'title-home');
+    await _tap(tester, 'home-start');
+
+    await _tap(tester, 'stage-3');
+    expect(find.text('STAGE 2을 깨면 열려요'), findsOneWidget);
+
+    await _tap(tester, 'stage-1');
+    await _tap(tester, 'character-next');
+    expect(find.text('게임 방법'), findsOneWidget);
+    await _tap(tester, 'nav-back');
+    expect(find.text('캐릭터 선택'), findsOneWidget);
+    await _tap(tester, 'nav-back');
+    expect(find.text('스테이지 선택'), findsOneWidget);
+    await _tap(tester, 'nav-back');
+    expect(find.byKey(const Key('home-start')), findsOneWidget);
+  });
+
+  testWidgets('게임 중 휴대폰 뒤로 가기는 일시정지, 처음부터를 누르면 새 판', (tester) async {
+    final progress = await _progress();
+    await tester.pumpWidget(HeroDashApp(progress: progress, playSeed: 1));
+    await _settle(tester);
+    await toPlay(tester);
+
+    final first = tester.state<PlayPageState>(find.byType(PlayPage));
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    expect(find.byType(PlayPage), findsOneWidget);
+    expect(first.controller.game.phase.value, GamePhase.paused);
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    expect(first.controller.game.phase.value, GamePhase.playing);
+
+    await _tap(tester, 'play-pause');
+    await _tap(tester, 'pause-restart');
+    final second = tester.state<PlayPageState>(find.byType(PlayPage));
+    expect(identical(first, second), isFalse);
+    expect(second.controller.game.phase.value, GamePhase.playing);
+  });
+
+  testWidgets('결과·보상·성공 화면에서 뒤로 가기를 눌러도 보상을 놓치지 않고 홈으로 간다', (tester) async {
+    final progress = await _progress();
+    await tester.pumpWidget(HeroDashApp(progress: progress, playSeed: 1));
+    await _settle(tester);
+    await toPlay(tester);
+    tester.state<PlayPageState>(find.byType(PlayPage)).controller.debugFinish(cleared: true);
+    await _settle(tester);
+    expect(find.text('STAGE CLEAR!'), findsOneWidget);
+    expect(find.byKey(const Key('nav-home')), findsNothing); // 보상 전에는 홈 버튼이 없다
+
+    await tester.binding.handlePopRoute(); // 결과 → 보상
+    await _settle(tester);
+    expect(find.byKey(const Key('reward-claim')), findsOneWidget);
+    await tester.binding.handlePopRoute(); // 보상을 받고 → 성공
+    await _settle(tester);
+    expect(find.text('스테이지 성공!'), findsOneWidget);
+    expect(progress.state.unlockedStage, 2);
+    await tester.binding.handlePopRoute(); // 성공 → 홈
+    await _settle(tester);
+    expect(find.byKey(const Key('home-start')), findsOneWidget);
+    expect(progress.state.bestByStage[1], isNotNull);
+  });
+
+  testWidgets('소리·진동은 설정에서 켠 것만 난다', (tester) async {
+    final progress = await _progress();
+    final sound = SilentSoundPlayer();
+    final haptics = SilentHaptics();
+    final fx = FeedbackController(progress: progress, sound: sound, haptics: haptics);
+    await tester.pumpWidget(HeroDashApp(progress: progress, feedback: fx, playSeed: 1));
+    await _settle(tester);
+
+    await _tap(tester, 'title-home');
+    expect(sound.played, contains(Sfx.tap)); // 버튼 소리
+
+    // 게임 속 일: 점프는 소리, 다치면 소리 + 진동
+    fx.onGameEvent(GameEvent.jump);
+    fx.onGameEvent(GameEvent.hurt);
+    expect(sound.played, containsAll([Sfx.jump, Sfx.hurt]));
+    expect(haptics.buzzed, contains(Buzz.heavy));
+
+    // 설정에서 둘 다 끈다
+    await _tap(tester, 'home-settings');
+    await _tap(tester, 'settings-sound');
+    await _tap(tester, 'settings-vibration');
+    sound.played.clear();
+    haptics.buzzed.clear();
+    await _tap(tester, 'nav-home');
+    fx.onGameEvent(GameEvent.kill);
+    fx.onGameEvent(GameEvent.gameOver);
+    expect(sound.played, isEmpty);
+    expect(haptics.buzzed, isEmpty);
+  });
+
+  testWidgets('게임에서 점프하면 점프 소리가 난다', (tester) async {
+    final progress = await _progress();
+    final sound = SilentSoundPlayer();
+    final fx = FeedbackController(progress: progress, sound: sound, haptics: SilentHaptics());
+    await tester.pumpWidget(HeroDashApp(progress: progress, feedback: fx, playSeed: 1));
+    await _settle(tester);
+    await toPlay(tester);
+    sound.played.clear();
+    tester.state<PlayPageState>(find.byType(PlayPage)).controller.game.onAction();
+    expect(sound.played, [Sfx.jump]);
   });
 }

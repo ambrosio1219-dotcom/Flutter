@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show KeyEventResult;
 
+import '../core/models/game_event.dart';
 import '../core/models/run_models.dart';
 import '../core/models/skin.dart';
 import '../core/models/stage_info.dart';
@@ -18,17 +19,16 @@ import 'components/hazards.dart';
 import 'components/hero_player.dart';
 import 'config.dart';
 
+export '../core/models/game_event.dart';
+
 enum GamePhase { playing, paused, cleared, gameOver }
 
 /// 히어로 대시 한 판(스테이지 하나): 생성, 충돌 판정, 클리어/게임오버.
 class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
-  HeroDashGame({
-    required this.setup,
-    this.onFinished,
-    int? seed,
-  })  : stage = StageInfo.byNumber(setup.stageNumber),
-        skin = Skin.byId(setup.skinId),
-        _rnd = math.Random(seed);
+  HeroDashGame({required this.setup, this.onFinished, this.onEvent, int? seed})
+    : stage = StageInfo.byNumber(setup.stageNumber),
+      skin = Skin.byId(setup.skinId),
+      _rnd = math.Random(seed);
 
   final RunSetup setup;
   final StageInfo stage;
@@ -36,6 +36,9 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
 
   /// 한 판이 끝나면 (클리어든 게임오버든) 잠깐 뒤에 불린다.
   final void Function(RunResult result)? onFinished;
+
+  /// 점프·동전·처치 같은 일이 일어날 때마다 불린다.
+  final void Function(GameEvent event)? onEvent;
   final math.Random _rnd;
 
   // 화면(Flutter 위젯)이 지켜보는 값들
@@ -45,12 +48,19 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   final ValueNotifier<double> progress = ValueNotifier(0);
   final ValueNotifier<String?> banner = ValueNotifier(null);
 
+  /// 지금 이어지고 있는 연속 처치 수 (0이면 콤보 없음).
+  final ValueNotifier<int> combo = ValueNotifier(0);
+
   late final HeroPlayer hero;
 
   double speed = 0;
   double distance = 0;
   int coins = 0;
   int kills = 0;
+  int killScore = 0;
+  int heartBonus = 0;
+  int bestCombo = 0;
+  double _comboTime = 0;
   double _nextSpawnAt = 0;
   double _bannerTime = 0;
   bool _goalPlaced = false;
@@ -61,6 +71,8 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   double viewWidth = GameConfig.minWorldWidth;
   double viewHeight = GameConfig.worldHeight;
   double viewTop = 0;
+
+  SpawnMix get mix => GameConfig.spawnMix[stage.number] ?? GameConfig.spawnMix[5]!;
 
   bool get isRunning => phase.value == GamePhase.playing;
   int get meters => (distance / GameConfig.unitsPerMeter).floor();
@@ -123,6 +135,11 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   void _finish(bool cleared) {
     phase.value = cleared ? GamePhase.cleared : GamePhase.gameOver;
     _showBanner(cleared ? 'STAGE CLEAR!' : 'GAME OVER');
+    if (cleared) {
+      heartBonus = lives.value * GameConfig.heartBonusPoints;
+      _updateScore();
+    }
+    onEvent?.call(cleared ? GameEvent.clear : GameEvent.gameOver);
     result = RunResult(
       setup: setup,
       cleared: cleared,
@@ -130,6 +147,8 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       meters: math.min(meters, stage.goalMeters),
       coins: coins,
       kills: kills,
+      heartBonus: heartBonus,
+      bestCombo: bestCombo,
     );
     _endTimer = 1.4;
   }
@@ -145,7 +164,19 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   // ---------- 입력 ----------
 
   void onAction() {
-    if (phase.value == GamePhase.playing) hero.action();
+    if (phase.value != GamePhase.playing) return;
+    switch (hero.action()) {
+      case HeroMove.jump:
+        onEvent?.call(GameEvent.jump);
+      case HeroMove.dash:
+        onEvent?.call(GameEvent.dash);
+      case null:
+        break;
+    }
+  }
+
+  void _updateScore() {
+    score.value = meters + coins * GameConfig.coinPoints + killScore + heartBonus;
   }
 
   @override
@@ -194,9 +225,14 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
     speed = stage.startSpeed * (1 + 0.15 * (distance / goalDistance).clamp(0, 1));
     progress.value = (distance / goalDistance).clamp(0, 1);
 
+    if (_comboTime > 0) {
+      _comboTime -= step;
+      if (_comboTime <= 0) combo.value = 0;
+    }
+
     _spawn();
     _collide();
-    score.value = meters + coins * GameConfig.coinPoints + kills * GameConfig.killPoints;
+    _updateScore();
 
     if (distance >= goalDistance) {
       _finish(true);
@@ -213,29 +249,35 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
     if (distance < _nextSpawnAt || remain < viewWidth + 200) return;
 
     final x = viewWidth + 40;
-    final lv = stage.number;
-    final roll = _rnd.nextDouble();
+    final m = mix;
+    final p = progress.value;
+    var roll = _rnd.nextInt(m.total);
 
-    if (roll < 0.24) {
+    if ((roll -= m.rock) < 0) {
       world.add(Rock(x));
       if (_rnd.nextBool()) _coinArc(x + 22, 5);
-    } else if (roll < 0.24 + 0.04 * lv) {
+    } else if ((roll -= m.spikes) < 0) {
       world.add(Spikes(x));
-    } else if (roll < 0.62) {
+      // 가시 위로 동전을 놓아 뛰어넘을 길을 알려 준다.
+      _coinArc(x + 42, 4);
+    } else if ((roll -= m.slime) < 0) {
       world.add(Slime(x));
-      if (lv >= 3 && _rnd.nextDouble() < 0.4) world.add(Slime(x + 70));
-    } else if (roll < 0.62 + 0.04 * lv + 0.06) {
-      // 낮은 박쥐는 서 있으면 부딪히고, 높은 박쥐는 점프하면 부딪힌다.
-      world.add(Bat(x, _rnd.nextBool() ? 66 : 150));
+      if (_rnd.nextDouble() < m.doubleSlime) world.add(Slime(x + 70));
+    } else if ((roll -= m.bat) < 0) {
+      // 낮은 박쥐는 서 있으면 부딪히고, 높은 박쥐는 점프하면 부딪힌다. 둘 다 대시로 쓰러뜨린다.
+      final high = _rnd.nextDouble() < m.highBat;
+      world.add(Bat(x, high ? GameConfig.highBatHeight : GameConfig.lowBatHeight));
+      if (high) _coinRow(x - 20, GameConfig.groundY - 30, 3);
     } else {
       _coinRow(x, GameConfig.groundY - 30 - _rnd.nextInt(3) * 50.0, 5);
     }
 
     // 다음 생성까지의 거리: 점프 한 번에 날아가는 거리보다 넉넉하게.
-    final airDistance = speed * 0.8;
+    // 스테이지 앞부분은 여유 있게, 깃발에 가까울수록 촘촘하게.
+    final airDistance = (speed + 70) * 0.8;
     final minGap = math.max(380.0, airDistance + 140);
-    final gap = minGap + _rnd.nextDouble() * (300 - math.min(lv * 30.0, 180));
-    _nextSpawnAt = distance + gap;
+    final spread = (320 - math.min(stage.number * 30.0, 180)) * (1 - 0.4 * p);
+    _nextSpawnAt = distance + minGap + _rnd.nextDouble() * spread;
   }
 
   void _coinArc(double cx, int n) {
@@ -261,6 +303,7 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
       if (!c.taken && c.hitbox.overlaps(body)) {
         c.taken = true;
         coins++;
+        onEvent?.call(GameEvent.coin);
         c.removeFromParent();
       }
     }
@@ -285,6 +328,9 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
 
       lives.value -= 1;
       hero.hurt();
+      combo.value = 0;
+      _comboTime = 0;
+      onEvent?.call(GameEvent.hurt);
       add(_Shake(camera, viewTop));
       if (lives.value <= 0) {
         _finish(false);
@@ -296,9 +342,21 @@ class HeroDashGame extends FlameGame with TapCallbacks, KeyboardEvents {
   void _kill(Hazard h) {
     h.dead = true;
     kills++;
+    combo.value += 1;
+    _comboTime = GameConfig.comboWindow;
+    bestCombo = math.max(bestCombo, combo.value);
+    final mult = math.min(combo.value, GameConfig.maxComboMultiplier);
+    final points = GameConfig.killPoints * mult;
+    killScore += points;
+    onEvent?.call(GameEvent.kill);
     world.add(Burst(at: h.hitbox.center.toVector2(), color: h.burstColor));
-    world.add(FloatingText('+${GameConfig.killPoints}', h.hitbox.topCenter.toVector2() - Vector2(0, 10),
-        color: const Color(0xFFFFEB3B)));
+    world.add(
+      FloatingText(
+        mult > 1 ? '+$points x$mult' : '+$points',
+        h.hitbox.topCenter.toVector2() - Vector2(0, 10),
+        color: const Color(0xFFFFEB3B),
+      ),
+    );
     h.removeFromParent();
   }
 }
@@ -319,7 +377,6 @@ class _Shake extends Component {
       removeFromParent();
       return;
     }
-    camera.viewfinder.position =
-        Vector2((_rnd.nextDouble() - 0.5) * 10, baseY + (_rnd.nextDouble() - 0.5) * 10);
+    camera.viewfinder.position = Vector2((_rnd.nextDouble() - 0.5) * 10, baseY + (_rnd.nextDouble() - 0.5) * 10);
   }
 }

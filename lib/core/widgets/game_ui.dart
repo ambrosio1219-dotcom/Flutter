@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback_scope.dart';
 import '../progress_scope.dart';
 import '../routes.dart';
 
@@ -17,9 +18,13 @@ class GameScreen extends StatelessWidget {
     this.showHome = true,
     this.showCoins = true,
     this.step,
+    this.onBack,
   });
 
   final String title;
+
+  /// 있으면 홈 버튼 앞에 뒤로 가기 버튼을 둔다 (게임 흐름 화면).
+  final VoidCallback? onBack;
   final Widget child;
   final bool showHome;
   final bool showCoins;
@@ -46,6 +51,15 @@ class GameScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 child: Row(
                   children: [
+                    if (onBack != null) ...[
+                      RoundIconButton(
+                        key: const Key('nav-back'),
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: '뒤로',
+                        onTap: onBack!,
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     if (showHome)
                       RoundIconButton(
                         key: const Key('nav-home'),
@@ -54,7 +68,9 @@ class GameScreen extends StatelessWidget {
                         onTap: () => AppRoutes.goHome(context),
                       ),
                     if (showHome) const SizedBox(width: 10),
-                    Expanded(child: Text(title, style: gameText(24), overflow: TextOverflow.ellipsis)),
+                    Expanded(
+                      child: Text(title, style: gameText(24), overflow: TextOverflow.ellipsis),
+                    ),
                     if (step != null)
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
@@ -118,7 +134,12 @@ class GameButton extends StatelessWidget {
       button: true,
       label: label,
       child: GestureDetector(
-        onTap: onTap,
+        onTap: onTap == null
+            ? null
+            : () {
+                FeedbackScope.maybeOf(context)?.tap();
+                onTap!();
+              },
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
@@ -135,7 +156,9 @@ class GameButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[Icon(icon, color: Colors.white, size: 22), const SizedBox(width: 6)],
-                Flexible(child: Text(label, style: gameText(20), overflow: TextOverflow.ellipsis)),
+                Flexible(
+                  child: Text(label, style: gameText(20), overflow: TextOverflow.ellipsis),
+                ),
               ],
             ),
           ),
@@ -157,7 +180,10 @@ class RoundIconButton extends StatelessWidget {
       button: true,
       label: tooltip,
       child: GestureDetector(
-        onTap: onTap,
+        onTap: () {
+          FeedbackScope.maybeOf(context)?.tap();
+          onTap();
+        },
         child: Container(
           width: 44,
           height: 44,

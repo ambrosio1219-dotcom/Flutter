@@ -34,6 +34,7 @@ class _StagePageState extends State<StagePage> {
     return GameScreen(
       title: '스테이지 선택',
       step: '1/6',
+      onBack: () => Navigator.of(context).maybePop(),
       child: ListenableBuilder(
         listenable: c,
         builder: (context, _) => Center(
@@ -53,6 +54,11 @@ class _StagePageState extends State<StagePage> {
                     best: c.best(s),
                     open: c.isOpen(s),
                     onTap: () => Navigator.of(context).pushNamed(AppRoutes.character, arguments: s.number),
+                    onLocked: () => ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(content: Text('STAGE ${s.number - 1}을 깨면 열려요'), duration: const Duration(seconds: 2)),
+                      ),
                   ),
               ],
             ),
@@ -72,6 +78,7 @@ class _StageCard extends StatelessWidget {
     required this.best,
     required this.open,
     required this.onTap,
+    required this.onLocked,
   });
 
   final int number;
@@ -80,6 +87,7 @@ class _StageCard extends StatelessWidget {
   final int best;
   final bool open;
   final VoidCallback onTap;
+  final VoidCallback onLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +96,7 @@ class _StageCard extends StatelessWidget {
       enabled: open,
       label: open ? '스테이지 $number $name' : '스테이지 $number 잠김',
       child: GestureDetector(
-        onTap: open ? onTap : null,
+        onTap: open ? onTap : onLocked,
         child: Opacity(
           opacity: open ? 1 : 0.5,
           child: Container(

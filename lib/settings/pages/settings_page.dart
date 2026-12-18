@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/feedback_scope.dart';
 import '../../core/progress_scope.dart';
+import '../../core/services/feedback_service.dart';
 import '../../core/widgets/game_ui.dart';
 import '../controllers/settings_controller.dart';
 
@@ -16,7 +18,11 @@ class SettingsPage extends StatelessWidget {
         content: const Text('동전, 캐릭터, 열린 스테이지, 최고 점수가 처음으로 돌아가요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
-          TextButton(key: const Key('settings-reset-ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('지우기')),
+          TextButton(
+            key: const Key('settings-reset-ok'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('지우기'),
+          ),
         ],
       ),
     );
@@ -26,6 +32,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SettingsController(ProgressScope.of(context));
+    final fx = FeedbackScope.maybeOf(context);
     return GameScreen(
       title: '설정',
       child: Center(
@@ -36,9 +43,25 @@ class SettingsPage extends StatelessWidget {
               width: 360,
               child: Column(
                 children: [
-                  _Toggle(keyName: 'settings-sound', label: '소리', value: c.soundOn, onChanged: c.setSound),
-                  _Toggle(keyName: 'settings-vibration', label: '진동', value: c.vibrationOn, onChanged: c.setVibration),
-                  Text('소리와 진동은 다음 단계에서 붙일 예정이에요', style: gameText(12, weight: FontWeight.w500)),
+                  _Toggle(
+                    keyName: 'settings-sound',
+                    label: '소리',
+                    value: c.soundOn,
+                    onChanged: (v) {
+                      c.setSound(v);
+                      fx?.sfx(Sfx.coin); // 켰을 때 미리 들려준다
+                    },
+                  ),
+                  _Toggle(
+                    keyName: 'settings-vibration',
+                    label: '진동',
+                    value: c.vibrationOn,
+                    onChanged: (v) {
+                      c.setVibration(v);
+                      fx?.buzz(Buzz.medium); // 켰을 때 미리 떨어 본다
+                    },
+                  ),
+                  Text('진동은 휴대폰의 터치 진동 설정이 켜져 있어야 느껴져요', style: gameText(12, weight: FontWeight.w500)),
                   const SizedBox(height: 12),
                   GameButton(
                     key: const Key('settings-reset'),
@@ -49,7 +72,7 @@ class SettingsPage extends StatelessWidget {
                     onTap: () => _confirmReset(context, c),
                   ),
                   const SizedBox(height: 8),
-                  Text('Hero Dash v0.2', style: gameText(12, weight: FontWeight.w500)),
+                  Text('Hero Dash v0.3', style: gameText(12, weight: FontWeight.w500)),
                 ],
               ),
             ),
@@ -69,9 +92,9 @@ class _Toggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(child: Text(label, style: gameText(18))),
-          Switch(key: Key(keyName), value: value, onChanged: onChanged),
-        ],
-      );
+    children: [
+      Expanded(child: Text(label, style: gameText(18))),
+      Switch(key: Key(keyName), value: value, onChanged: onChanged),
+    ],
+  );
 }

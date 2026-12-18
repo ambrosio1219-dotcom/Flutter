@@ -36,6 +36,7 @@ class _CharacterPageState extends State<CharacterPage> {
     return GameScreen(
       title: '캐릭터 선택',
       step: '2/6',
+      onBack: () => Navigator.of(context).maybePop(),
       child: ListenableBuilder(
         listenable: c,
         builder: (context, _) => Center(
