@@ -31,7 +31,7 @@
   "trimStartSec": 0.0,
   "notes": {
    "easy": 227,
-   "normal": 318,
+   "normal": 325,
    "hard": 806
   }
  },
@@ -67,8 +67,8 @@
   "trimStartSec": 0.0,
   "notes": {
    "easy": 117,
-   "normal": 263,
-   "hard": 399
+   "normal": 266,
+   "hard": 402
   }
  },
  {
@@ -85,8 +85,8 @@
   "trimStartSec": 0.0,
   "notes": {
    "easy": 168,
-   "normal": 470,
-   "hard": 552
+   "normal": 474,
+   "hard": 554
   }
  },
  {
@@ -103,7 +103,7 @@
   "trimStartSec": 0.0,
   "notes": {
    "easy": 295,
-   "normal": 465,
+   "normal": 466,
    "hard": 905
   }
  },
@@ -121,7 +121,7 @@
   "trimStartSec": 0.0,
   "notes": {
    "easy": 237,
-   "normal": 381,
+   "normal": 382,
    "hard": 790
   }
  },
