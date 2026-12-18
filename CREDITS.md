@@ -1,0 +1,29 @@
+# 개발자 키우기: 그림·소리·글꼴 출처와 라이선스
+
+모든 자원은 상업적으로 쓸 수 있는 라이선스입니다. NC(비영리)·ND(변경 금지) 조건이 붙은 자원은 넣지 않았습니다.
+
+## 배경 음악 (`assets/music/`)
+
+| 곡 | 연주 | 라이선스 | 받은 곳 |
+|---|---|---|---|
+| Waves | HoliznaCC0 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (작가가 CC0으로 공개) | Free Music Archive → github.com/SoundSafari/CC0-1.0-Music |
+| Summer Wind | HoliznaCC0 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (작가가 CC0으로 공개) | Free Music Archive → github.com/SoundSafari/CC0-1.0-Music |
+| Once more with you | Loyalty Freak Music | 퍼블릭 도메인 (작가 공지: 마음대로 써도 됨) | Free Music Archive → chosic.com → github.com/SoundSafari/CC0-1.0-Music |
+
+- 원곡 앞부분을 잘라 OGG(Vorbis)로 바꾸고 끝을 부드럽게 줄였습니다.
+- 게임 안에서는 방의 라디오를 누르면 곡이 바뀌고, 세 곡 다음에는 음악이 꺼집니다.
+
+## 효과음과 빗소리 (`assets/sfx/`)
+
+- 전부 직접 합성했습니다. 외부 녹음은 쓰지 않았습니다.
+- 만든 도구: `tool/sound/make_sounds.py`
+
+## 그림 (`assets/art/`)
+
+- 방, 캐릭터, 고양이, 소품은 전부 이 저장소에서 코드로 그렸습니다. 외부 그림은 쓰지 않았습니다.
+- 만든 도구: `tool/art/draw_room.py`, `tool/art/draw_chars.py`, `tool/art/make_guitar_patch.py` (공용 도구 `tool/art/pix.py`)
+- 하늘, 비, 도시 불빛, 모니터 코드, 조명은 게임 안에서 실시간으로 그립니다 (`lib/game/scene_painter.dart`).
+
+## 글꼴 (`assets/fonts/`)
+
+- **Galmuri11, Galmuri11 Bold, GalmuriMono11** (Lee Minseo): [SIL Open Font License 1.1](assets/fonts/OFL.md). 게임에 넣어 배포·판매할 수 있고, 글꼴 파일만 따로 팔 수는 없습니다.

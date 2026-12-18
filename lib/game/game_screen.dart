@@ -1,0 +1,933 @@
+import 'dart:math';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../audio/sound.dart';
+import '../learn/content.dart';
+import '../model/progress.dart';
+import '../model/store.dart';
+import '../ui/desk_hub.dart';
+import '../ui/ide.dart';
+import '../ui/learn_views.dart';
+import '../ui/notebook.dart';
+import '../ui/pixel.dart';
+import 'assets.dart';
+import 'layout.dart';
+import 'scene_painter.dart';
+import 'world.dart';
+
+enum Panel { none, desk, problem, concept, notebook, summary }
+
+class TimedActivity {
+  TimedActivity(this.seconds, this.done);
+  double seconds;
+  final VoidCallback done;
+}
+
+class _MenuItem {
+  const _MenuItem(this.label, this.action);
+  final String label;
+  final VoidCallback action;
+}
+
+/// 게임 화면 전체. 원룸 한 칸이 곧 첫 화면이다.
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key, this.audio = true, this.initial, this.persist = true});
+  final bool audio;
+  final Progress? initial;
+  final bool persist;
+
+  @override
+  State<GameScreen> createState() => GameScreenState();
+}
+
+class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  GameArt? art;
+  Progress p = Progress();
+  final World world = World();
+  final ValueNotifier<int> frame = ValueNotifier(0);
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+
+  bool started = false;
+  double clock = DayClock.startMinute.toDouble();
+  Panel panel = Panel.none;
+  Problem? problem;
+  Concept? concept;
+  String? menuFor;
+  String? thought;
+  double thoughtLeft = 0;
+  TimedActivity? act;
+  double fade = 0; // 화면 어둡게 (낮잠·산책)
+  double fadeTarget = 0;
+  double saveIn = 20;
+  int coffeeToday = 0;
+  bool petInspiredToday = false;
+  bool duckToday = false;
+  final Set<String> visited = {};
+  String? careerUp;
+  bool sleptTonight = false;
+
+  static const _firstDayHints = ['desk', 'coffee', 'cat', 'shelf', 'bed'];
+
+  @override
+  void initState() {
+    super.initState();
+    Sound.i.enabled = widget.audio;
+    WidgetsBinding.instance.addObserver(this);
+    _ticker = createTicker(_tick)..start();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final a = await GameArt.load();
+    Progress loaded;
+    if (widget.initial != null) {
+      loaded = widget.initial!;
+    } else {
+      try {
+        loaded = await ProgressStore.load();
+      } catch (_) {
+        loaded = Progress();
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      art = a;
+      p = loaded;
+      if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
+      clock = p.minute.toDouble();
+      world.startPose(Pose.desk); // 첫 화면: 책상에서 코딩 중
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker.dispose();
+    frame.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _save();
+  }
+
+  Future<void> _save() async {
+    if (!widget.persist || art == null) return;
+    p.minute = clock.floor();
+    p.lastSeenMs = DateTime.now().millisecondsSinceEpoch;
+    try {
+      await ProgressStore.save(p);
+    } catch (_) {}
+  }
+
+  // ───────── 시간 ─────────
+
+  void _tick(Duration elapsed) {
+    final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .1);
+    _last = elapsed;
+    if (art == null) return;
+    world.update(dt);
+    if (started) {
+      if (panel == Panel.none && act == null && world.pose != Pose.sleep) {
+        clock += dt * DayClock.minutesPerSecond;
+        if (clock >= DayClock.endMinute) {
+          clock = DayClock.endMinute - 1.0;
+          _endDay(slept: false);
+        }
+      }
+      if (act != null) {
+        act!.seconds -= dt;
+        if (act!.seconds <= 0) {
+          final a = act!;
+          act = null;
+          a.done();
+          setState(() {});
+        }
+      }
+      if (thoughtLeft > 0) {
+        thoughtLeft -= dt;
+        if (thoughtLeft <= 0) setState(() => thought = null);
+      }
+      final arrived = world.arrivedAt;
+      if (arrived != null) {
+        world.arrivedAt = null;
+        _arrive(arrived);
+      }
+      saveIn -= dt;
+      if (saveIn <= 0) {
+        saveIn = 20;
+        _save();
+      }
+    }
+    if (fade != fadeTarget) {
+      final step = dt * 2.2;
+      fade = (fade - fadeTarget).abs() < step ? fadeTarget : fade + (fadeTarget > fade ? step : -step);
+    }
+    frame.value++;
+  }
+
+  void _spend(int minutes) {
+    clock = min(DayClock.endMinute - 1.0, clock + minutes);
+    p.minute = clock.floor();
+  }
+
+  void _say(String text, {double seconds = 3.2}) {
+    setState(() {
+      thought = text;
+      thoughtLeft = seconds;
+    });
+  }
+
+  void _refreshMarkers() {
+    world.markers.clear();
+    if (p.day != 1) return;
+    for (final id in _firstDayHints) {
+      if (visited.contains(id)) continue;
+      final h = hotspotById(id)!;
+      world.markers.add(Offset(h.tap.center.dx, h.tap.top));
+    }
+  }
+
+  // ───────── 입력 ─────────
+
+  void _start() {
+    setState(() {
+      started = true;
+      world.standUp();
+      _refreshMarkers();
+    });
+    Sound.i.start();
+    final income = p.idleIncome(DateTime.now().millisecondsSinceEpoch);
+    if (income > 0) {
+      p.money += income;
+      _say('없는 동안 사이드 프로젝트가 $income코인을 벌었어요.', seconds: 4);
+    } else if (!p.seenIntro) {
+      p.seenIntro = true;
+      _say('이사 온 첫날 밤. 비가 오네. 뭐부터 해 볼까?', seconds: 4.5);
+    } else {
+      _say('D${p.day}, ${DayClock.format(clock.floor())}. 천천히 시작하자.');
+    }
+  }
+
+  void _tapRoom(Offset at) {
+    if (!started) {
+      _start();
+      return;
+    }
+    if (act != null) return;
+    if (menuFor != null) {
+      setState(() => menuFor = null);
+    }
+    if (world.pose == Pose.sleep || world.pose == Pose.out) return;
+    if (world.pose == Pose.guitar || world.pose == Pose.desk) {
+      world.standUp();
+    }
+    Sound.i.play('tap', volume: .35);
+    for (final h in hotspots) {
+      if (h.tap.contains(at)) {
+        world.goToHotspot(h);
+        return;
+      }
+    }
+    world.walkTo(at);
+  }
+
+  void _arrive(String id) {
+    visited.add(id);
+    _refreshMarkers();
+    switch (id) {
+      case 'desk':
+        world.player = const Offset(112, 306);
+        world.startPose(Pose.desk);
+        setState(() => panel = Panel.desk);
+        Sound.i.play('page', volume: .4);
+      case 'shelf':
+        setState(() => panel = Panel.notebook);
+        Sound.i.play('page', volume: .5);
+      case 'radio':
+        Sound.i.nextTrack().then((name) => _say('라디오: $name'));
+        if (!Sound.i.enabled) _say('라디오가 잔잔하게 흘러요.');
+      case 'lamp':
+        world.floorLamp = !world.floorLamp;
+        Sound.i.play('tap', volume: .5);
+        _say(world.floorLamp ? '스탠드를 켰어요. 포근해요.' : '스탠드를 껐어요.');
+      default:
+        setState(() => menuFor = id);
+    }
+  }
+
+  List<_MenuItem> _menu(String id) {
+    final late = clock >= 21 * 60;
+    switch (id) {
+      case 'coffee':
+        return [_MenuItem('커피 내리기 · 15분', _coffee)];
+      case 'guitar':
+        return [_MenuItem('기타 치기 · 30분', _guitar)];
+      case 'bed':
+        return [
+          if (late) _MenuItem('잠자기 · 오늘 마치기', _sleep),
+          _MenuItem('낮잠 · 1시간 30분', _nap),
+        ];
+      case 'window':
+        return [_MenuItem('비 구경하기 · 10분', _watchRain)];
+      case 'door':
+        return [_MenuItem('산책 다녀오기 · 40분', _walkOut)];
+      case 'plant':
+        return [_MenuItem('물 주기', _water)];
+      case 'cat':
+        return [
+          _MenuItem('쓰다듬기', _pet),
+          _MenuItem('고양이에게 고민 말하기', _duckTalk),
+        ];
+    }
+    return const [];
+  }
+
+  // ───────── 쉬는 활동 ─────────
+
+  void _rest(int condition, {bool inspire = true}) {
+    p.changeCondition(condition);
+    p.todayRest++;
+    if (inspire) p.gainInspire();
+  }
+
+  void _coffee() {
+    setState(() => menuFor = null);
+    world.startPose(Pose.coffee);
+    world.facing = Facing.back;
+    Sound.i.play('coffee');
+    act = TimedActivity(2.6, () {
+      coffeeToday++;
+      p.coffeeCount++;
+      world.pose = Pose.idle;
+      world.facing = Facing.front;
+      _spend(15);
+      if (coffeeToday > 3) {
+        p.changeCondition(-6);
+        _say('오늘 $coffeeToday잔째... 심장이 두근거려요. 물을 마실까.');
+      } else {
+        _rest(12);
+        _say(_pick(const [
+          '따뜻하다. 머리가 맑아졌어요. 영감 +1',
+          '원두 향이 좋아요. 영감 +1',
+          '한 모금. 아까 막힌 부분이 떠올라요. 영감 +1',
+        ]));
+      }
+      _save();
+    });
+  }
+
+  void _guitar() {
+    setState(() => menuFor = null);
+    world.player = const Offset(208, 314);
+    world.startPose(Pose.guitar);
+    Sound.i.play('guitar', volume: .6);
+    p.guitarCount++;
+    _rest(10);
+    _spend(30);
+    _say('창밖 빗소리에 맞춰 코드를 짚어요. 영감 +1', seconds: 3.5);
+    _save();
+  }
+
+  void _nap() {
+    setState(() => menuFor = null);
+    world.startPose(Pose.sleep);
+    fadeTarget = .55;
+    Sound.i.play('sleep', volume: .5);
+    Sound.i.setRainVolume(.35);
+    act = TimedActivity(3.6, () {
+      fadeTarget = 0;
+      world.standUp();
+      Sound.i.setRainVolume(.22);
+      _spend(90);
+      _rest(25);
+      _say('푹 잤다. 개운해요. 컨디션 +25');
+      _save();
+    });
+  }
+
+  void _sleep() {
+    setState(() => menuFor = null);
+    world.startPose(Pose.sleep);
+    fadeTarget = .85;
+    Sound.i.play('sleep', volume: .5);
+    act = TimedActivity(2.4, () => _endDay(slept: true));
+  }
+
+  void _watchRain() {
+    setState(() => menuFor = null);
+    world.facing = Facing.back;
+    world.pose = Pose.look;
+    act = TimedActivity(3, () {
+      world.pose = Pose.idle;
+      _spend(10);
+      _rest(5);
+      _say(_pick(const [
+        '빗방울이 유리에 줄을 그어요. 영감 +1',
+        '건너편 창문에도 누가 코딩하고 있나 봐요. 영감 +1',
+        '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1',
+      ]));
+    });
+  }
+
+  void _walkOut() {
+    setState(() => menuFor = null);
+    Sound.i.play('door');
+    world.pose = Pose.out;
+    fadeTarget = 1;
+    act = TimedActivity(2.6, () {
+      fadeTarget = 0;
+      world.pose = Pose.idle;
+      world.player = const Offset(268, 690);
+      world.facing = Facing.back;
+      Sound.i.play('door', volume: .5);
+      _spend(40);
+      _rest(15);
+      final r = world.rnd.nextInt(3);
+      if (r == 0) {
+        p.money += 3;
+        _say('우산 쓰고 한 바퀴. 편의점 쿠폰을 주웠어요. +3코인');
+      } else if (r == 1) {
+        _say('공원에서 민지 선배를 만났어요. "쉬는 것도 실력이야." 영감 +1');
+      } else {
+        _say('젖은 흙냄새. 머리가 가벼워졌어요. 컨디션 +15');
+      }
+      _save();
+    });
+  }
+
+  void _water() {
+    setState(() => menuFor = null);
+    world.emit('spark', const Offset(318, 572), count: 6, spread: 20);
+    p.changeCondition(2);
+    _say('잎이 반짝여요. 너도 쑥쑥 자라라.');
+  }
+
+  void _pet() {
+    setState(() => menuFor = null);
+    world.petCat();
+    Sound.i.play('purr');
+    p.petCount++;
+    p.changeCondition(6);
+    if (!petInspiredToday) {
+      petInspiredToday = true;
+      p.gainInspire();
+      _say('골골골... 고양이가 눈을 감아요. 영감 +1');
+    } else {
+      _say(_pick(const ['골골골...', '고양이가 손에 머리를 비벼요.', '꼬리가 살랑살랑.']));
+    }
+  }
+
+  void _duckTalk() {
+    setState(() => menuFor = null);
+    world.petCat();
+    if (!duckToday) {
+      duckToday = true;
+      p.gainInspire();
+      _say('고양이에게 설명하다 보니 답이 보였어요. (러버덕 디버깅) 영감 +1', seconds: 4);
+    } else {
+      _say('고양이가 하품을 해요. 오늘은 들을 만큼 들었대요.');
+    }
+  }
+
+  String _pick(List<String> list) => list[world.rnd.nextInt(list.length)];
+
+  // ───────── 하루 끝 ─────────
+
+  void _endDay({required bool slept}) {
+    if (panel == Panel.summary) return;
+    sleptTonight = slept;
+    if (!slept) {
+      world.startPose(Pose.sleep);
+      fadeTarget = .85;
+    }
+    setState(() {
+      panel = Panel.summary;
+      menuFor = null;
+    });
+  }
+
+  void _nextMorning() {
+    p.newDay(slept: sleptTonight);
+    clock = p.minute.toDouble();
+    coffeeToday = 0;
+    petInspiredToday = false;
+    duckToday = false;
+    fadeTarget = 0;
+    world.standUp();
+    world.player = const Offset(154, 640);
+    _refreshMarkers();
+    setState(() => panel = Panel.none);
+    Sound.i.play('ok', volume: .4);
+    _say('D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.');
+    _save();
+  }
+
+  // ───────── 공부 ─────────
+
+  late final LearnHooks hooks = LearnHooks(
+    progress: p,
+    solved: _solved,
+    wrong: (prob) => p.wrong[prob.id] = (p.wrong[prob.id] ?? 0) + 1,
+    openConcept: (id) => setState(() {
+      concept = conceptById(id);
+      panel = Panel.concept;
+    }),
+    sfx: (n) => Sound.i.play(n, volume: .5),
+    next: (prob) {
+      final left = problemsOf(prob.trunk).where((x) => !p.solved.contains(x.id));
+      if (left.isEmpty) {
+        setState(() => panel = Panel.desk);
+      } else {
+        _openProblem(nextProblem(prob.trunk, p.solved));
+      }
+    },
+    learnedConcept: (c) {
+      if (p.learned.add(c.id)) {
+        p.addStat(trunkInfo(c.trunk).stat, 1);
+        _save();
+      }
+    },
+  );
+
+  LearnHooks get _hooks {
+    // 진행 상황 객체가 바뀌었을 수 있어 매번 새로 만든다.
+    return LearnHooks(
+      progress: p,
+      solved: hooks.solved,
+      wrong: hooks.wrong,
+      openConcept: hooks.openConcept,
+      sfx: hooks.sfx,
+      next: hooks.next,
+      learnedConcept: hooks.learnedConcept,
+    );
+  }
+
+  int _solved(Problem prob, int paid) {
+    final before = p.career.title;
+    final first = !p.solved.contains(prob.id);
+    final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) : 1;
+    p.addStat(prob.stat, gain);
+    p.solved.add(prob.id);
+    p.todaySolved++;
+    p.changeCondition(-6);
+    _spend(10);
+    world.emit('spark', RoomLayout.monitor.center, count: 8, spread: 40);
+    if (p.career.title != before) careerUp = p.career.title;
+    _save();
+    return gain;
+  }
+
+  void _openProblem(Problem prob) {
+    setState(() {
+      problem = prob;
+      panel = Panel.problem;
+    });
+  }
+
+  /// 화면 사진 도구와 시험에서 쓰는 지름길.
+  @visibleForTesting
+  void openProblemForTest(String id) {
+    world.startPose(Pose.desk);
+    _openProblem(problemById(id));
+  }
+
+  /// 화면 사진 도구에서 쓰는 지름길.
+  @visibleForTesting
+  void closePanelForTest() => _closePanel();
+
+  /// 화면 사진 도구에서 쓰는 지름길.
+  @visibleForTesting
+  void endDayForTest() => _endDay(slept: true);
+
+  void _sideProject() {
+    p.sideProject = min(10, p.sideProject + 1);
+    p.money += 5;
+    p.addStat(Stat.front, 1);
+    p.changeCondition(-8);
+    _spend(60);
+    Sound.i.play('coin', volume: .5);
+    setState(() => panel = Panel.none);
+    world.standUp();
+    _say('사이드 프로젝트 Lv.${p.sideProject}! 커밋 완료. +5코인');
+    _save();
+  }
+
+  void _closePanel() {
+    final wasDesk = panel != Panel.notebook;
+    setState(() {
+      panel = Panel.none;
+      problem = null;
+      concept = null;
+    });
+    if (wasDesk && world.pose == Pose.desk) {
+      world.standUp();
+    }
+    if (careerUp != null) {
+      final c = careerUp!;
+      careerUp = null;
+      Sound.i.play('coin');
+      world.emit('spark', world.player + const Offset(0, -40), count: 12, spread: 40);
+      _say('축하해요! 이제 $c예요.', seconds: 4);
+    } else if (p.condition < 35) {
+      _say('좀 피곤해요. 커피나 고양이가 필요해.');
+    }
+  }
+
+  // ───────── 그리기 ─────────
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: panel == Panel.none && menuFor == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (menuFor != null) {
+          setState(() => menuFor = null);
+        } else if (panel == Panel.problem || panel == Panel.concept) {
+          setState(() => panel = Panel.desk);
+        } else if (panel != Panel.summary) {
+          _closePanel();
+        }
+      },
+      child: Container(
+        color: const Color(0xff1c1826),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: RoomLayout.width,
+              height: RoomLayout.height,
+              child: art == null ? _loading() : _stage(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _loading() => Center(child: Text('방 불을 켜는 중...', style: px(12, color: Pal.paper)));
+
+  Widget _stage() {
+    return ClipRect(
+      child: Stack(children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _tapRoom(d.localPosition),
+            child: CustomPaint(
+              painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
+            ),
+          ),
+        ),
+        // 화면 어둡게
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: frame,
+              builder: (context, _, _) => Container(color: Color.fromRGBO(8, 8, 20, fade)),
+            ),
+          ),
+        ),
+        if (!started) ..._title(),
+        if (started) _hud(),
+        if (started && panel == Panel.none) _bubble(),
+        if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
+        if (panel == Panel.notebook)
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 52,
+            bottom: 18,
+            child: Notebook(
+              progress: p,
+              onConcept: (c) => setState(() {
+                concept = c;
+                panel = Panel.concept;
+                world.startPose(Pose.desk);
+                world.player = const Offset(112, 306);
+              }),
+              onRetry: (prob) {
+                world.startPose(Pose.desk);
+                world.player = const Offset(112, 306);
+                _openProblem(prob);
+              },
+              onClose: _closePanel,
+            ),
+          ),
+        if (panel == Panel.summary) _summary(),
+      ]),
+    );
+  }
+
+  List<Widget> _title() {
+    return [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 6,
+        child: IgnorePointer(
+          child: Column(children: [
+            Stack(children: [
+              Transform.translate(
+                offset: const Offset(2, 2),
+                child: Text('개발자 키우기', style: px(28, color: const Color(0xff1c1826), bold: true, height: 1.1)),
+              ),
+              Text('개발자 키우기', style: px(28, color: const Color(0xfffff3d6), bold: true, height: 1.1)),
+            ]),
+          ]),
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 520,
+        child: IgnorePointer(
+          child: ValueListenableBuilder(
+            valueListenable: frame,
+            builder: (context, _, _) {
+              final on = (world.t * 1.4).floor().isEven;
+              return Opacity(
+                opacity: on ? 1 : .35,
+                child: Center(
+                  child: PixelBox(
+                    fill: const Color(0xee2a2233),
+                    border: const Color(0xff12101a),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    child: Text('방 안 아무 곳이나 눌러 보세요', style: px(12, color: Pal.note)),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 2,
+        child: IgnorePointer(
+          child: Text('비 오는 원룸에서, 천천히 자라는 개발자', textAlign: TextAlign.center, style: px(10, color: const Color(0xccf6eedd))),
+        ),
+      ),
+    ];
+  }
+
+  Widget _hud() {
+    final m = clock.floor();
+    return Positioned(
+      left: 6,
+      right: 6,
+      top: 4,
+      child: IgnorePointer(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Transform.rotate(
+            angle: -.03,
+            child: PixelBox(
+              fill: Pal.note,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('D${p.day}  ${DayClock.format(m)}', style: px(13, bold: true, height: 1.2)),
+                Text(p.career.title, style: px(10, color: Pal.inkSoft, height: 1.2)),
+              ]),
+            ),
+          ),
+          const Spacer(),
+          PixelBox(
+            fill: Pal.paper,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('컨디션 ', style: px(10, height: 1.2)),
+                Container(
+                  width: 52,
+                  height: 7,
+                  decoration: BoxDecoration(color: Pal.paperDark, border: Border.all(color: Pal.ink)),
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: p.condition / 100,
+                    child: Container(color: p.condition >= 70 ? Pal.teal : (p.condition >= 35 ? Pal.yellow : Pal.coral)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 2),
+              Text('${p.money}코인 · 영감 ${'●' * p.inspire}${'○' * (3 - p.inspire)}', style: px(10, height: 1.2)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _bubble() {
+    return ValueListenableBuilder(
+      valueListenable: frame,
+      builder: (context, _, _) {
+        final menu = menuFor == null ? const <_MenuItem>[] : _menu(menuFor!);
+        if (menu.isEmpty && thought == null) return const SizedBox.shrink();
+        final anchor = world.pose == Pose.sleep ? const Offset(70, 590) : world.player;
+        const w = 196.0;
+        final left = (anchor.dx - w / 2).clamp(6.0, RoomLayout.width - w - 6);
+        final bottom = RoomLayout.height - anchor.dy + 66;
+        final tailX = (anchor.dx - left - 6).clamp(10.0, w - 20);
+        return Positioned(
+          left: left,
+          width: w,
+          bottom: min(bottom, RoomLayout.height - 60),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            PixelBox(
+              fill: menu.isEmpty ? Pal.paper : Pal.note,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: menu.isEmpty
+                  ? Text(thought!, style: px(11))
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                      Text(hotspotById(menuFor!)?.label ?? '', style: px(10, color: Pal.inkSoft)),
+                      for (final it in menu)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: it.action,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text('▶ ${it.label}', style: px(12, bold: true)),
+                          ),
+                        ),
+                    ]),
+            ),
+            Padding(
+              padding: EdgeInsets.only(left: tailX),
+              child: CustomPaint(size: const Size(12, 6), painter: _Tail(menu.isEmpty ? Pal.paper : Pal.note)),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget _ide() {
+    final Widget body;
+    String path;
+    switch (panel) {
+      case Panel.problem:
+        final prob = problem!;
+        path = '~/learn/${prob.trunk.name}/${prob.id}';
+        body = switch (prob) {
+          BugProblem b => BugView(key: ValueKey(b.id), problem: b, hooks: _hooks),
+          SqlProblem s => SqlView(key: ValueKey(s.id), problem: s, hooks: _hooks),
+          ChoiceProblem c => ChoiceView(key: ValueKey(c.id), problem: c, hooks: _hooks),
+          _ => const SizedBox.shrink(),
+        };
+      case Panel.concept:
+        final c = concept!;
+        path = '~/notes/${c.id}.md';
+        body = ConceptView(
+          key: ValueKey(c.id),
+          concept: c,
+          hooks: _hooks,
+          onPractice: () {
+            final list = allProblems.where((x) => x.concept == c.id).toList();
+            final open = list.where((x) => !p.solved.contains(x.id)).toList();
+            _openProblem((open.isNotEmpty ? open : list).first);
+          },
+        );
+      default:
+        path = '~/dev-life';
+        body = DeskHub(progress: p, onProblem: _openProblem, onSide: _sideProject);
+    }
+    final inner = panel != Panel.desk;
+    return Positioned(
+      left: 8,
+      right: 8,
+      top: 50,
+      bottom: 14,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, child) {
+          // 모니터에서 화면이 커져 나오는 느낌
+          final from = RoomLayout.monitor.translate(-8, -50);
+          return LayoutBuilder(builder: (context, box) {
+            final to = Offset.zero & box.biggest;
+            final r = Rect.lerp(from, to, t)!;
+            return Stack(children: [
+              Positioned.fromRect(rect: r, child: Opacity(opacity: t.clamp(0, 1), child: child)),
+            ]);
+          });
+        },
+        child: IdeWindow(
+          path: path,
+          closeLabel: inner ? '뒤로' : '일어나기',
+          onClose: () {
+            if (inner) {
+              Sound.i.play('tap', volume: .4);
+              setState(() => panel = Panel.desk);
+            } else {
+              _closePanel();
+            }
+          },
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  Widget _summary() {
+    final gained = p.todayStats.entries.where((e) => e.value > 0).map((e) => '${statNames[e.key]} +${e.value}').join(' · ');
+    return Positioned(
+      left: 30,
+      right: 30,
+      top: 220,
+      child: PixelBox(
+        fill: Pal.paper,
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('D${p.day} 하루 끝', style: px(16, bold: true)),
+          const SizedBox(height: 2),
+          Text(sleptTonight ? '포근하게 잠들었어요.' : '자정이 넘어 책상에서 꾸벅 잠들었어요.', style: px(11, color: Pal.inkSoft)),
+          const SizedBox(height: 8),
+          Text('푼 문제 ${p.todaySolved}개 · 쉰 시간 ${p.todayRest}번', style: px(12)),
+          Text(gained.isEmpty ? '오늘은 푹 쉰 날' : gained, style: px(12, color: Pal.teal)),
+          const SizedBox(height: 4),
+          Text('지금 ${p.career.title}', style: px(12, bold: true)),
+          if (p.nextCareer != null) Text('${p.nextCareer!.title}까지 ${p.nextCareer!.need - p.statTotal}', style: px(10, color: Pal.inkSoft)),
+          const SizedBox(height: 10),
+          PixelButton(label: '내일 아침 8시에 일어나기', expand: true, onTap: _nextMorning),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Tail extends CustomPainter {
+  _Tail(this.fill);
+  final Color fill;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final ink = Paint()..color = Pal.ink;
+    final f = Paint()..color = fill;
+    // 아래로 뾰족한 말꼬리
+    c.drawRect(const Rect.fromLTWH(0, -3, 12, 3), f);
+    c.drawRect(const Rect.fromLTWH(0, 0, 2, 2), ink);
+    c.drawRect(const Rect.fromLTWH(10, 0, 2, 2), ink);
+    c.drawRect(const Rect.fromLTWH(2, 0, 8, 2), f);
+    c.drawRect(const Rect.fromLTWH(2, 2, 2, 2), ink);
+    c.drawRect(const Rect.fromLTWH(8, 2, 2, 2), ink);
+    c.drawRect(const Rect.fromLTWH(4, 2, 4, 2), f);
+    c.drawRect(const Rect.fromLTWH(4, 4, 4, 2), ink);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Tail o) => o.fill != fill;
+}
+
+/// 시스템 표시줄을 숨기고 세로 고정.
+Future<void> setupSystemUi() async {
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+}

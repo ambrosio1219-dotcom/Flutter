@@ -1,5 +1,20 @@
+
+# Android Studio build artifacts
+# Flutter/Dart/Pub related
+# IntelliJ related
 # Miscellaneous
+# Obfuscation related
+# Symbolication related
+# VS Code
+# 출시 서명 키 (절대 올리지 않음)
+**/doc/api/
+**/ios/Flutter/.last_build_id
 *.class
+*.iml
+*.ipr
+*.iws
+*.jks
+*.keystore
 *.log
 *.pyc
 *.swp
@@ -7,42 +22,22 @@
 .atom/
 .build/
 .buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# VS Code
-.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
+.history
+.idea/
 .pub-cache/
 .pub/
-/build/
-
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio build artifacts
+.svn/
+.swiftpm/
+.vscode/
 /android/app/debug
 /android/app/profile
 /android/app/release
-
-# 출시 서명 키 (절대 올리지 않음)
 /android/key.properties
-*.jks
-*.keystore
+/build/
+__pycache__/
+app.*.map.json
+app.*.symbols
+migrate_working_dir/
