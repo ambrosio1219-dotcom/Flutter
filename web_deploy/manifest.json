@@ -1,0 +1,35 @@
+{
+    "name": "Hero Dash",
+    "short_name": "Hero Dash",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#3B2A1A",
+    "theme_color": "#1E3A8A",
+    "description": "잔잔한 픽셀 원룸에서 개발자로 자라는 힐링 성장 게임",
+    "orientation": "landscape",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
