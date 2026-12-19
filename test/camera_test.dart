@@ -77,13 +77,30 @@ void main() {
     w.doodleAt(const Offset(100, 100));
     w.doodleAt(const Offset(300, 600)); // 유리 밖
     expect(w.strokes.single.length, greaterThan(5));
-    expect(w.strokes.single.every((p) => RoomLayout.windowGlass.contains(p)), isTrue);
+    // 유리 안의 비율 좌표로 저장된다
+    expect(w.strokes.single.every((p) => p.dx >= 0 && p.dx <= 1 && p.dy >= 0 && p.dy <= 1), isTrue);
     w.doodling = false;
     for (var i = 0; i < 300; i++) {
       w.update(.1);
     }
     expect(w.fog, 0);
     expect(w.strokes, isEmpty);
+  });
+
+  test('눈높이 장면은 천천히 나타나고, 나오면 사라진다', () {
+    final w = World();
+    w.enterPov('cat');
+    expect(w.inPov, isTrue);
+    for (var i = 0; i < 20; i++) {
+      w.update(.05);
+    }
+    expect(w.povAlpha, 1);
+    w.exitPov();
+    for (var i = 0; i < 20; i++) {
+      w.update(.05);
+    }
+    expect(w.povAlpha, 0);
+    expect(w.povScene, isNull);
   });
 
   test('설정은 저장했다가 그대로 불러온다', () {

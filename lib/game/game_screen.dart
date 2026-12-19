@@ -75,9 +75,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   bool sleptTonight = false;
   Settings settings = Settings();
 
-  /// 시점이 다가간 뒤에 열 창 (책상, 공책).
-  Panel? pendingPanel;
-  double pendingIn = 0;
+  /// 눈높이 장면이 다 보인 뒤에 할 일 (물건 id).
+  String? pendingArrive;
 
   /// 물건 앞에서 아무것도 안 하고 있는 시간. 길어지면 방 전체로 돌아온다.
   double focusIdle = 0;
@@ -171,31 +170,27 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         thoughtLeft -= dt;
         if (thoughtLeft <= 0) setState(() => thought = null);
       }
-      // 할 일이 끝나고 말풍선도 사라지면 잠시 뒤 방 전체 시점으로 돌아온다.
-      final idleThere = world.cam.focus != null &&
+      // 할 일이 끝나고 말풍선도 사라지면 잠시 뒤 방 전체로 돌아온다.
+      final idleThere =
+          (world.inPov || world.cam.focus != null) &&
           menuFor == null &&
           act == null &&
           thought == null &&
           panel == Panel.none &&
-          pendingPanel == null &&
+          pendingArrive == null &&
           !world.doodling &&
           (world.pose == Pose.idle);
       if (idleThere) {
         focusIdle += dt;
-        if (focusIdle > 1.2) {
-          world.cam.focus = null;
-          focusIdle = 0;
-        }
+        if (focusIdle > 1.6) _leavePov();
       } else {
         focusIdle = 0;
       }
-      if (pendingPanel != null) {
-        pendingIn -= dt;
-        if (pendingIn <= 0 || world.cam.settled) {
-          final next = pendingPanel!;
-          pendingPanel = null;
-          setState(() => panel = next);
-        }
+      // 눈높이 장면이 다 보이면 그 물건을 쓴다
+      if (pendingArrive != null && world.povAlpha >= .99) {
+        final id = pendingArrive!;
+        pendingArrive = null;
+        _doArrive(id);
       }
       final arrived = world.arrivedAt;
       if (arrived != null) {
@@ -242,6 +237,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     Sound.i.setRainVolume(world.pose == Pose.sleep ? 1.6 : 1);
     Sound.i.setMusic(settings.music);
     world.cam.enabled = settings.closeUp;
+    if (!settings.closeUp && world.inPov) {
+      world.exitPov();
+      world.cam.focus = null;
+    }
     world.arrowsAlways = settings.arrowsAlways;
   }
 
@@ -255,7 +254,6 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     Sound.i.play('page', volume: .4);
     setState(() {
       menuFor = null;
-      pendingPanel = null;
       panel = Panel.settings;
     });
   }
@@ -274,6 +272,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       visited.clear();
       panel = Panel.none;
       world.cam.focus = null;
+      world.exitPov();
+      pendingArrive = null;
       world.standUp();
       world.player = const Offset(190, 380);
       _refreshMarkers();
@@ -304,14 +304,42 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   /// 화면에서 누른 곳 (360 x 720 가상 좌표).
-  void _tapScreen(Offset screen) => _tapRoom(world.cam.toRoom(screen));
+  void _tapScreen(Offset screen) {
+    if (world.inPov || world.povAlpha > 0) {
+      // 눈높이 장면에서는 창 낙서 말고는 아래 카드와 돌아가기 버튼으로만 움직인다.
+      if (world.doodling) _doodle(screen, newStroke: true);
+      return;
+    }
+    _tapRoom(world.cam.toRoom(screen));
+  }
+
+  /// 창문 낙서. 눈높이 장면이면 큰 창, 아니면 방의 작은 창에 그린다.
+  void _doodle(Offset screen, {bool newStroke = false}) {
+    if (world.povScene == 'window') {
+      world.doodleAt(screen, glass: ScenePainter.povGlass, newStroke: newStroke);
+    } else {
+      world.doodleAt(world.cam.toRoom(screen), newStroke: newStroke);
+    }
+  }
+
+  /// 눈높이 장면에서 나와 방 전체로 돌아온다.
+  void _leavePov() {
+    focusIdle = 0;
+    pendingArrive = null;
+    world.exitPov();
+    world.cam.focus = null;
+    if (world.pose == Pose.guitar || world.pose == Pose.desk || world.pose == Pose.look) {
+      world.standUp();
+    }
+    if (mounted) setState(() => menuFor = null);
+  }
 
   void _tapRoom(Offset at) {
     if (!started) {
       _start();
       return;
     }
-    if (pendingPanel != null) return;
+    if (pendingArrive != null) return;
     if (act != null || world.decorating) return;
     if (world.doodling) {
       world.doodleAt(at, newStroke: true);
@@ -334,23 +362,30 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.walkTo(at);
   }
 
-  void _openAfterZoom(Panel next) {
-    pendingPanel = next;
-    pendingIn = settings.closeUp ? .75 : 0;
-  }
-
   void _arrive(String id) {
     visited.add(id);
     _refreshMarkers();
-    world.cam.focus = id;
+    if (id == 'desk') {
+      world.player = const Offset(112, 306);
+      world.startPose(Pose.desk);
+    }
+    if (settings.closeUp && art?.pov[id] != null) {
+      // 물건 쪽으로 다가가다가, 캐릭터 눈으로 본 장면으로 바뀐다.
+      world.cam.focus = id;
+      world.enterPov(id);
+      pendingArrive = id;
+    } else {
+      _doArrive(id);
+    }
+  }
+
+  void _doArrive(String id) {
     switch (id) {
       case 'desk':
-        world.player = const Offset(112, 306);
-        world.startPose(Pose.desk);
-        _openAfterZoom(Panel.desk);
+        setState(() => panel = Panel.desk);
         Sound.i.play('page', volume: .4);
       case 'shelf':
-        _openAfterZoom(Panel.notebook);
+        setState(() => panel = Panel.notebook);
         Sound.i.play('page', volume: .5);
       case 'radio':
         Sound.i.nextTrack().then((name) => _say('라디오: $name'));
@@ -372,24 +407,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       case 'guitar':
         return [_MenuItem('기타 치기 · 30분', _guitar)];
       case 'bed':
-        return [
-          if (late) _MenuItem('잠자기 · 오늘 마치기', _sleep),
-          _MenuItem('낮잠 · 1시간 30분', _nap),
-        ];
+        return [if (late) _MenuItem('잠자기 · 오늘 마치기', _sleep), _MenuItem('낮잠 · 1시간 30분', _nap)];
       case 'window':
-        return [
-          _MenuItem('비 구경하기 · 10분', _watchRain),
-          _MenuItem('김 서린 유리에 낙서하기', _startDoodle),
-        ];
+        return [_MenuItem('비 구경하기 · 10분', _watchRain), _MenuItem('김 서린 유리에 낙서하기', _startDoodle)];
       case 'door':
         return [_MenuItem('산책 다녀오기 · 40분', _walkOut)];
       case 'plant':
         return [_MenuItem('물 주기', _water)];
       case 'cat':
-        return [
-          _MenuItem('쓰다듬기', _pet),
-          _MenuItem('고양이에게 고민 말하기', _duckTalk),
-        ];
+        return [_MenuItem('쓰다듬기', _pet), _MenuItem('고양이에게 고민 말하기', _duckTalk)];
     }
     return const [];
   }
@@ -418,11 +444,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         _say('오늘 $coffeeToday잔째... 심장이 두근거려요. 물을 마실까.');
       } else {
         _rest(12);
-        _say(_pick(const [
-          '따뜻하다. 머리가 맑아졌어요. 영감 +1',
-          '원두 향이 좋아요. 영감 +1',
-          '한 모금. 아까 막힌 부분이 떠올라요. 영감 +1',
-        ]));
+        _say(_pick(const ['따뜻하다. 머리가 맑아졌어요. 영감 +1', '원두 향이 좋아요. 영감 +1', '한 모금. 아까 막힌 부분이 떠올라요. 영감 +1']));
       }
       _save();
     });
@@ -475,11 +497,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.pose = Pose.idle;
       _spend(10);
       _rest(5);
-      _say(_pick(const [
-        '빗방울이 유리에 줄을 그어요. 영감 +1',
-        '건너편 창문에도 누가 코딩하고 있나 봐요. 영감 +1',
-        '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1',
-      ]));
+      _say(_pick(const ['빗방울이 유리에 줄을 그어요. 영감 +1', '건너편 창문에도 누가 코딩하고 있나 봐요. 영감 +1', '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1']));
     });
   }
 
@@ -499,11 +517,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(10);
     if (drew) {
       _rest(4);
-      _say(_pick(const [
-        '그림 너머로 비가 보여요. 영감 +1',
-        '내일은 맑았으면. 영감 +1',
-        '김이 걷히면 그림도 사라지겠죠. 영감 +1',
-      ]));
+      _say(_pick(const ['그림 너머로 비가 보여요. 영감 +1', '내일은 맑았으면. 영감 +1', '김이 걷히면 그림도 사라지겠죠. 영감 +1']));
     } else {
       _say('그냥 멍하니 보고 있었어요.');
     }
@@ -519,23 +533,28 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         child: PixelBox(
           fill: Pal.paper,
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('김 서린 창문', style: px(13, bold: true)),
-                const SizedBox(height: 2),
-                Text('유리 위를 손가락으로 문질러 그려요.', style: px(10, color: Pal.inkSoft)),
-              ]),
-            ),
-            PixelButton(
-              label: '다시',
-              onTap: () => setState(() => world.strokes.clear()),
-              size: 11,
-              fill: Pal.paperDark,
-            ),
-            const SizedBox(width: 6),
-            PixelButton(label: '다 했어요', onTap: _finishDoodle, size: 11),
-          ]),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('김 서린 창문', style: px(13, bold: true)),
+                    const SizedBox(height: 2),
+                    Text('유리 위를 손가락으로 문질러 그려요.', style: px(10, color: Pal.inkSoft)),
+                  ],
+                ),
+              ),
+              PixelButton(
+                label: '다시',
+                onTap: () => setState(() => world.strokes.clear()),
+                size: 11,
+                fill: Pal.paperDark,
+              ),
+              const SizedBox(width: 6),
+              PixelButton(label: '다 했어요', onTap: _finishDoodle, size: 11),
+            ],
+          ),
         ),
       ),
     ];
@@ -570,6 +589,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _water() {
     setState(() => menuFor = null);
     world.emit('spark', const Offset(318, 572), count: 6, spread: 20);
+    world.emitPov('spark', const Offset(180, 300), count: 10, spread: 160);
     p.changeCondition(2);
     _say('잎이 반짝여요. 너도 쑥쑥 자라라.');
   }
@@ -577,6 +597,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _pet() {
     setState(() => menuFor = null);
     world.petCat();
+    world.emitPov('heart', const Offset(150, 290), count: 3, spread: 70);
     Sound.i.play('purr');
     p.petCount++;
     p.changeCondition(6);
@@ -592,6 +613,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _duckTalk() {
     setState(() => menuFor = null);
     world.petCat();
+    world.emitPov('heart', const Offset(150, 290), count: 2, spread: 50);
     if (!duckToday) {
       duckToday = true;
       p.gainInspire();
@@ -629,6 +651,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.standUp();
     world.player = const Offset(154, 640);
     world.cam.focus = null;
+    world.exitPov();
     _refreshMarkers();
     setState(() => panel = Panel.none);
     Sound.i.play('ok', volume: .4);
@@ -739,6 +762,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       menuFor = null;
       world.decorating = true;
       world.cam.focus = null;
+      world.exitPov();
       world.dragging = select;
       world.path.clear();
       if (world.pose == Pose.walk) world.pose = Pose.idle;
@@ -816,16 +840,24 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         child: PixelBox(
           fill: Pal.paper,
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('방 꾸미기', style: px(13, bold: true)),
-                const SizedBox(height: 2),
-                Text(p.decor.values.isEmpty ? '책장 공책에서 소품을 사 보세요.' : '소품을 손가락으로 끌어서 옮겨요.', style: px(10, color: Pal.inkSoft)),
-              ]),
-            ),
-            PixelButton(label: '다 했어요', onTap: _finishDecorating, size: 11),
-          ]),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('방 꾸미기', style: px(13, bold: true)),
+                    const SizedBox(height: 2),
+                    Text(
+                      p.decor.values.isEmpty ? '책장 공책에서 소품을 사 보세요.' : '소품을 손가락으로 끌어서 옮겨요.',
+                      style: px(10, color: Pal.inkSoft),
+                    ),
+                  ],
+                ),
+              ),
+              PixelButton(label: '다 했어요', onTap: _finishDecorating, size: 11),
+            ],
+          ),
         ),
       ),
     ];
@@ -839,7 +871,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(60);
     Sound.i.play('coin', volume: .5);
     setState(() => panel = Panel.none);
-    world.cam.focus = null;
+    _leavePov();
     world.standUp();
     _say('사이드 프로젝트 Lv.${p.sideProject}! 커밋 완료. +5코인');
     _save();
@@ -848,7 +880,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _closePanel() {
     final wasDesk = panel != Panel.notebook && panel != Panel.settings;
     final wasSettings = panel == Panel.settings;
-    if (!wasSettings) world.cam.focus = null;
+    if (!wasSettings) _leavePov();
     setState(() {
       panel = Panel.none;
       problem = null;
@@ -900,115 +932,122 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     );
   }
 
-  Widget _loading() => Center(child: Text('방 불을 켜는 중...', style: px(12, color: Pal.paper)));
+  Widget _loading() => Center(
+    child: Text('방 불을 켜는 중...', style: px(12, color: Pal.paper)),
+  );
 
   Widget _stage() {
     return ClipRect(
-      child: Stack(children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tapScreen(d.localPosition),
-            dragStartBehavior: DragStartBehavior.down,
-            onPanStart: world.decorating
-                ? (d) => _dragStart(world.cam.toRoom(d.localPosition))
-                : world.doodling
-                    ? (d) => world.doodleAt(world.cam.toRoom(d.localPosition), newStroke: true)
-                    : null,
-            onPanUpdate: world.decorating
-                ? (d) => _dragMove(world.cam.toRoom(d.localPosition), d.delta / world.cam.zoom)
-                : world.doodling
-                    ? (d) => world.doodleAt(world.cam.toRoom(d.localPosition))
-                    : null,
-            onPanEnd: world.decorating ? (_) => _dragEnd() : null,
-            child: CustomPaint(
-              painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
-            ),
-          ),
-        ),
-        // 화면 어둡게
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ValueListenableBuilder(
-              valueListenable: frame,
-              builder: (context, _, _) => Container(color: Color.fromRGBO(8, 8, 20, fade)),
-            ),
-          ),
-        ),
-        // 화면 읽기 프로그램과 키보드로도 방을 쓸 수 있게 물건마다 버튼 이름을 붙인다.
-        if (!started)
+      child: Stack(
+        children: [
           Positioned.fill(
-            child: Semantics(
-              button: true,
-              label: '방에 들어가기',
-              onTap: () => _tapRoom(const Offset(180, 600)),
-              child: const SizedBox.expand(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _tapScreen(d.localPosition),
+              dragStartBehavior: DragStartBehavior.down,
+              onPanStart: world.decorating
+                  ? (d) => _dragStart(world.cam.toRoom(d.localPosition))
+                  : world.doodling
+                  ? (d) => _doodle(d.localPosition, newStroke: true)
+                  : null,
+              onPanUpdate: world.decorating
+                  ? (d) => _dragMove(world.cam.toRoom(d.localPosition), d.delta / world.cam.zoom)
+                  : world.doodling
+                  ? (d) => _doodle(d.localPosition)
+                  : null,
+              onPanEnd: world.decorating ? (_) => _dragEnd() : null,
+              child: CustomPaint(
+                painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
+              ),
             ),
           ),
-        if (started && panel == Panel.none && menuFor == null && !world.decorating && !world.doodling)
+          // 화면 어둡게
           Positioned.fill(
-            child: ValueListenableBuilder(
-              valueListenable: frame,
-              builder: (context, _, _) => Stack(children: [
-                for (final h in hotspots)
-                  Positioned.fromRect(
-                    rect: world.cam.rectToScreen(h.tap),
-                    child: Semantics(
-                      button: true,
-                      label: h.label,
-                      onTap: () => _tapRoom(h.tap.center),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-              ]),
+            child: IgnorePointer(
+              child: ValueListenableBuilder(
+                valueListenable: frame,
+                builder: (context, _, _) => Container(color: Color.fromRGBO(8, 8, 20, fade)),
+              ),
             ),
           ),
-        if (!started) ..._title(),
-        if (started) _hud(),
-        if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
-        if (started && panel == Panel.none && !world.decorating) _bubble(),
-        if (world.decorating) ..._decorBar(),
-        if (world.doodling) ..._doodleBar(),
-        if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
-        if (panel == Panel.notebook)
-          Positioned(
-            left: 10,
-            right: 10,
-            top: 52,
-            bottom: 18,
-            child: Notebook(
-              progress: p,
-              onConcept: (c) => setState(() {
-                concept = c;
-                panel = Panel.concept;
-                world.startPose(Pose.desk);
-                world.player = const Offset(112, 306);
-              }),
-              onRetry: (prob) {
-                world.startPose(Pose.desk);
-                world.player = const Offset(112, 306);
-                _openProblem(prob);
-              },
-              onClose: _closePanel,
-              onBuy: _buyDecor,
-              onArrange: _startDecorating,
+          // 화면 읽기 프로그램과 키보드로도 방을 쓸 수 있게 물건마다 버튼 이름을 붙인다.
+          if (!started)
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: '방에 들어가기',
+                onTap: () => _tapRoom(const Offset(180, 600)),
+                child: const SizedBox.expand(),
+              ),
             ),
-          ),
-        if (panel == Panel.summary) _summary(),
-        if (panel == Panel.settings)
-          Positioned(
-            left: 14,
-            right: 14,
-            top: 52,
-            bottom: 24,
-            child: SettingsView(
-              settings: settings,
-              onChanged: _settingsChanged,
-              onClose: _closePanel,
-              onReset: _resetProgress,
+          if (started && panel == Panel.none && menuFor == null && !world.decorating && !world.doodling && !world.inPov)
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: frame,
+                builder: (context, _, _) => Stack(
+                  children: [
+                    for (final h in hotspots)
+                      Positioned.fromRect(
+                        rect: world.cam.rectToScreen(h.tap),
+                        child: Semantics(
+                          button: true,
+                          label: h.label,
+                          onTap: () => _tapRoom(h.tap.center),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-      ]),
+          if (!started) ..._title(),
+          if (started) _hud(),
+          if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
+          if (started && panel == Panel.none && !world.decorating) _bubble(),
+          if (world.decorating) ..._decorBar(),
+          if (world.doodling) ..._doodleBar(),
+          if (started && panel == Panel.none && !world.doodling) _backButton(),
+          if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
+          if (panel == Panel.notebook)
+            Positioned(
+              left: 10,
+              right: 10,
+              top: 52,
+              bottom: 18,
+              child: Notebook(
+                progress: p,
+                onConcept: (c) => setState(() {
+                  concept = c;
+                  panel = Panel.concept;
+                  world.startPose(Pose.desk);
+                  world.player = const Offset(112, 306);
+                }),
+                onRetry: (prob) {
+                  world.startPose(Pose.desk);
+                  world.player = const Offset(112, 306);
+                  _openProblem(prob);
+                },
+                onClose: _closePanel,
+                onBuy: _buyDecor,
+                onArrange: _startDecorating,
+              ),
+            ),
+          if (panel == Panel.summary) _summary(),
+          if (panel == Panel.settings)
+            Positioned(
+              left: 14,
+              right: 14,
+              top: 52,
+              bottom: 24,
+              child: SettingsView(
+                settings: settings,
+                onChanged: _settingsChanged,
+                onClose: _closePanel,
+                onReset: _resetProgress,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1019,15 +1058,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         right: 0,
         top: 6,
         child: IgnorePointer(
-          child: Column(children: [
-            Stack(children: [
-              Transform.translate(
-                offset: const Offset(2, 2),
-                child: Text('개발자 키우기', style: px(28, color: const Color(0xff1c1826), bold: true, height: 1.1)),
+          child: Column(
+            children: [
+              Stack(
+                children: [
+                  Transform.translate(
+                    offset: const Offset(2, 2),
+                    child: Text('개발자 키우기', style: px(28, color: const Color(0xff1c1826), bold: true, height: 1.1)),
+                  ),
+                  Text('개발자 키우기', style: px(28, color: const Color(0xfffff3d6), bold: true, height: 1.1)),
+                ],
               ),
-              Text('개발자 키우기', style: px(28, color: const Color(0xfffff3d6), bold: true, height: 1.1)),
-            ]),
-          ]),
+            ],
+          ),
         ),
       ),
       Positioned(
@@ -1059,10 +1102,33 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         right: 0,
         bottom: 2,
         child: IgnorePointer(
-          child: Text('비 오는 원룸에서, 천천히 자라는 개발자', textAlign: TextAlign.center, style: px(10, color: const Color(0xccf6eedd))),
+          child: Text(
+            '비 오는 원룸에서, 천천히 자라는 개발자',
+            textAlign: TextAlign.center,
+            style: px(10, color: const Color(0xccf6eedd)),
+          ),
         ),
       ),
     ];
+  }
+
+  /// 눈높이 장면에서 방으로 돌아가는 버튼.
+  Widget _backButton() {
+    return ValueListenableBuilder(
+      valueListenable: frame,
+      builder: (context, _, _) {
+        if (!world.inPov || world.povAlpha < .9 || pendingArrive != null) return const SizedBox.shrink();
+        return Positioned(
+          left: 12,
+          bottom: 16,
+          child: Semantics(
+            button: true,
+            label: '방으로 돌아가기',
+            child: PixelButton(label: '돌아가기', onTap: _leavePov, size: 11, fill: Pal.paper),
+          ),
+        );
+      },
+    );
   }
 
   Widget _settingsButton() {
@@ -1084,11 +1150,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 border: const Color(0xff12101a),
                 shadow: false,
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  CustomPaint(size: const Size(9, 9), painter: _Gear()),
-                  const SizedBox(width: 4),
-                  Text('설정', style: px(10, color: Pal.paper, height: 1.2)),
-                ]),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CustomPaint(size: const Size(9, 9), painter: _Gear()),
+                    const SizedBox(width: 4),
+                    Text('설정', style: px(10, color: Pal.paper, height: 1.2)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1104,41 +1173,58 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       right: 6,
       top: 4,
       child: IgnorePointer(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Transform.rotate(
-            angle: -.03,
-            child: PixelBox(
-              fill: Pal.note,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('D${p.day}  ${DayClock.format(m)}', style: px(13, bold: true, height: 1.2)),
-                Text(p.career.title, style: px(10, color: Pal.inkSoft, height: 1.2)),
-              ]),
-            ),
-          ),
-          const Spacer(),
-          PixelBox(
-            fill: Pal.paper,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('컨디션 ', style: px(10, height: 1.2)),
-                Container(
-                  width: 52,
-                  height: 7,
-                  decoration: BoxDecoration(color: Pal.paperDark, border: Border.all(color: Pal.ink)),
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: p.condition / 100,
-                    child: Container(color: p.condition >= 70 ? Pal.teal : (p.condition >= 35 ? Pal.yellow : Pal.coral)),
-                  ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Transform.rotate(
+              angle: -.03,
+              child: PixelBox(
+                fill: Pal.note,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('D${p.day}  ${DayClock.format(m)}', style: px(13, bold: true, height: 1.2)),
+                    Text(p.career.title, style: px(10, color: Pal.inkSoft, height: 1.2)),
+                  ],
                 ),
-              ]),
-              const SizedBox(height: 2),
-              Text('${p.money}코인 · 영감 ${'●' * p.inspire}${'○' * (3 - p.inspire)}', style: px(10, height: 1.2)),
-            ]),
-          ),
-        ]),
+              ),
+            ),
+            const Spacer(),
+            PixelBox(
+              fill: Pal.paper,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('컨디션 ', style: px(10, height: 1.2)),
+                      Container(
+                        width: 52,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: Pal.paperDark,
+                          border: Border.all(color: Pal.ink),
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: p.condition / 100,
+                          child: Container(
+                            color: p.condition >= 70 ? Pal.teal : (p.condition >= 35 ? Pal.yellow : Pal.coral),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('${p.money}코인 · 영감 ${'●' * p.inspire}${'○' * (3 - p.inspire)}', style: px(10, height: 1.2)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1149,6 +1235,45 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       builder: (context, _, _) {
         final menu = menuFor == null ? const <_MenuItem>[] : _menu(menuFor!);
         if (menu.isEmpty && thought == null) return const SizedBox.shrink();
+        if (world.povAlpha > .5) {
+          if (world.doodling) return const SizedBox.shrink(); // 낙서 중에는 아래 막대만
+          // 캐릭터 눈으로 보는 중: 말풍선 대신 아래쪽 메모 카드
+          return Positioned(
+            left: 44,
+            right: 44,
+            bottom: 64,
+            child: IgnorePointer(
+              ignoring: menu.isEmpty,
+              child: Opacity(
+                opacity: ((world.povAlpha - .5) * 2).clamp(0.0, 1.0),
+                child: PixelBox(
+                  fill: menu.isEmpty ? Pal.paper : Pal.note,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: menu.isEmpty
+                      ? Text(thought!, style: px(12), textAlign: TextAlign.center)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(hotspotById(menuFor!)?.label ?? '', style: px(10, color: Pal.inkSoft)),
+                            for (final it in menu)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: it.action,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  child: Text('▶ ${it.label}', style: px(13, bold: true)),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          );
+        }
+        // 생각 말풍선은 누르는 걸 막지 않는다 (그 아래 물건도 누를 수 있게).
+        final ignore = menu.isEmpty;
         final anchor = world.cam.toScreen(world.pose == Pose.sleep ? const Offset(70, 590) : world.player);
         final headroom = 66 * world.cam.zoom;
         const w = 196.0;
@@ -1159,30 +1284,41 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           left: left,
           width: w,
           bottom: min(bottom, RoomLayout.height - 60),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            PixelBox(
-              fill: menu.isEmpty ? Pal.paper : Pal.note,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: menu.isEmpty
-                  ? Text(thought!, style: px(11))
-                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                      Text(hotspotById(menuFor!)?.label ?? '', style: px(10, color: Pal.inkSoft)),
-                      for (final it in menu)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: it.action,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text('▶ ${it.label}', style: px(12, bold: true)),
-                          ),
+          child: IgnorePointer(
+            ignoring: ignore,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PixelBox(
+                  fill: menu.isEmpty ? Pal.paper : Pal.note,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: menu.isEmpty
+                      ? Text(thought!, style: px(11))
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(hotspotById(menuFor!)?.label ?? '', style: px(10, color: Pal.inkSoft)),
+                            for (final it in menu)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: it.action,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Text('▶ ${it.label}', style: px(12, bold: true)),
+                                ),
+                              ),
+                          ],
                         ),
-                    ]),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(left: tailX),
+                  child: CustomPaint(size: const Size(12, 6), painter: _Tail(menu.isEmpty ? Pal.paper : Pal.note)),
+                ),
+              ],
             ),
-            Padding(
-              padding: EdgeInsets.only(left: tailX),
-              child: CustomPaint(size: const Size(12, 6), painter: _Tail(menu.isEmpty ? Pal.paper : Pal.note)),
-            ),
-          ]),
+          ),
         );
       },
     );
@@ -1231,13 +1367,20 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         builder: (context, t, child) {
           // 모니터에서 화면이 커져 나오는 느낌
           final from = RoomLayout.monitor.translate(-8, -50);
-          return LayoutBuilder(builder: (context, box) {
-            final to = Offset.zero & box.biggest;
-            final r = Rect.lerp(from, to, t)!;
-            return Stack(children: [
-              Positioned.fromRect(rect: r, child: Opacity(opacity: t.clamp(0, 1), child: child)),
-            ]);
-          });
+          return LayoutBuilder(
+            builder: (context, box) {
+              final to = Offset.zero & box.biggest;
+              final r = Rect.lerp(from, to, t)!;
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: r,
+                    child: Opacity(opacity: t.clamp(0, 1), child: child),
+                  ),
+                ],
+              );
+            },
+          );
         },
         child: IdeWindow(
           path: path,
@@ -1257,7 +1400,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   Widget _summary() {
-    final gained = p.todayStats.entries.where((e) => e.value > 0).map((e) => '${statNames[e.key]} +${e.value}').join(' · ');
+    final gained = p.todayStats.entries
+        .where((e) => e.value > 0)
+        .map((e) => '${statNames[e.key]} +${e.value}')
+        .join(' · ');
     return Positioned(
       left: 30,
       right: 30,
@@ -1265,19 +1411,24 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       child: PixelBox(
         fill: Pal.paper,
         padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text('D${p.day} 하루 끝', style: px(16, bold: true)),
-          const SizedBox(height: 2),
-          Text(sleptTonight ? '포근하게 잠들었어요.' : '자정이 넘어 책상에서 꾸벅 잠들었어요.', style: px(11, color: Pal.inkSoft)),
-          const SizedBox(height: 8),
-          Text('푼 문제 ${p.todaySolved}개 · 쉰 시간 ${p.todayRest}번', style: px(12)),
-          Text(gained.isEmpty ? '오늘은 푹 쉰 날' : gained, style: px(12, color: Pal.teal)),
-          const SizedBox(height: 4),
-          Text('지금 ${p.career.title}', style: px(12, bold: true)),
-          if (p.nextCareer != null) Text('${p.nextCareer!.title}까지 ${p.nextCareer!.need - p.statTotal}', style: px(10, color: Pal.inkSoft)),
-          const SizedBox(height: 10),
-          PixelButton(label: '내일 아침 8시에 일어나기', expand: true, onTap: _nextMorning),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('D${p.day} 하루 끝', style: px(16, bold: true)),
+            const SizedBox(height: 2),
+            Text(sleptTonight ? '포근하게 잠들었어요.' : '자정이 넘어 책상에서 꾸벅 잠들었어요.', style: px(11, color: Pal.inkSoft)),
+            const SizedBox(height: 8),
+            Text('푼 문제 ${p.todaySolved}개 · 쉰 시간 ${p.todayRest}번', style: px(12)),
+            Text(gained.isEmpty ? '오늘은 푹 쉰 날' : gained, style: px(12, color: Pal.teal)),
+            const SizedBox(height: 4),
+            Text('지금 ${p.career.title}', style: px(12, bold: true)),
+            if (p.nextCareer != null)
+              Text('${p.nextCareer!.title}까지 ${p.nextCareer!.need - p.statTotal}', style: px(10, color: Pal.inkSoft)),
+            const SizedBox(height: 10),
+            PixelButton(label: '내일 아침 8시에 일어나기', expand: true, onTap: _nextMorning),
+          ],
+        ),
       ),
     );
   }

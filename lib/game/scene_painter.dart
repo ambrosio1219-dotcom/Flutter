@@ -50,7 +50,109 @@ class ScenePainter extends CustomPainter {
     _markers(canvas);
     canvas.restore();
     _vignette(canvas, cam.closeness);
+    final pa = world.povAlpha;
+    final scene = world.povScene;
+    if (pa > 0 && scene != null && art.pov[scene] != null) {
+      canvas.saveLayer(const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
+          Paint()..color = Color.fromRGBO(0, 0, 0, pa));
+      _pov(canvas, scene, m, light);
+      canvas.restore();
+      // 들어가고 나올 때 살짝 눈을 깜빡이듯 어두워진다
+      final dip = sin(pi * pa) * .32;
+      if (dip > .01) {
+        canvas.drawRect(const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
+            Paint()..color = Color.fromRGBO(12, 8, 24, dip));
+      }
+    }
     canvas.restore();
+  }
+
+  // ───────── 캐릭터 눈으로 본 장면 ─────────
+
+  static const povGlass = Rect.fromLTRB(44, 74, 316, 500);
+  static const povScreen = Rect.fromLTRB(56, 150, 304, 300);
+
+  void _pov(Canvas c, String id, double minute, double light) {
+    final dark = 1 - light;
+    if (id == 'window') _sky(c, minute, light, g: povGlass);
+    if (id == 'desk') _bigScreen(c, povScreen);
+    c.drawImage(art.pov[id]!, Offset.zero, _px);
+    switch (id) {
+      case 'desk':
+        _glow(c, povScreen.center, 190, const Color(0xff6d8cff), (world.pose == Pose.desk ? .4 : .2) * (dark * .8 + .25));
+        _glow(c, const Offset(285, 240), 120, const Color(0xffffc46b), .4 * dark + .05);
+      case 'window':
+        _glow(c, povGlass.center, 260, const Color(0xffbcd0ff), .14 * light + .04);
+      case 'cat':
+        if (world.catAwake) {
+          // 뜬 눈: 노란 눈동자와 세로 동공
+          for (final ex in const [112.0, 152.0]) {
+            c.drawRect(Rect.fromLTWH(ex - 9, 358, 18, 12), Paint()..color = const Color(0xff3d3a46));
+            c.drawRect(Rect.fromLTWH(ex - 7, 359, 14, 10), Paint()..color = const Color(0xfff2c879));
+            c.drawRect(Rect.fromLTWH(ex - 1, 359, 3, 10), Paint()..color = const Color(0xff15131a));
+            c.drawRect(Rect.fromLTWH(ex - 6, 360, 2, 2), Paint()..color = const Color(0xffffffff));
+          }
+        }
+      case 'guitar':
+        if (world.pose == Pose.guitar) {
+          // 울리는 줄
+          final p = Paint()..color = const Color(0xfffff6dc);
+          for (var sIdx = 0; sIdx < 6; sIdx++) {
+            final off = (sIdx - 2.5) * 3.2;
+            final a = Offset(20 + off * .55 + 2, 30 - off * .85 - 2);
+            final b = Offset(222 + off * 1.4, 578);
+            final wob = sin(world.t * 40 + sIdx) * 1.2;
+            for (var i = 0; i < 40; i++) {
+              final t = i / 40;
+              final pt = Offset.lerp(a, b, t)! + Offset(sin(pi * t) * wob, 0);
+              c.drawRect(Rect.fromLTWH(pt.dx.floorToDouble(), pt.dy.floorToDouble(), 1, 1), p);
+            }
+          }
+        }
+      case 'lamp':
+        if (world.floorLamp) {
+          _glow(c, const Offset(180, 262), 220, const Color(0xffffb35c), .55 * dark + .12);
+          c.drawOval(const Rect.fromLTRB(80, 250, 280, 276), Paint()..color = const Color(0xfffff8d8));
+        } else {
+          c.drawRect(const Rect.fromLTWH(0, 0, 360, 720), Paint()..color = const Color(0x55101020));
+          c.drawOval(const Rect.fromLTRB(80, 250, 280, 276), Paint()..color = const Color(0xff6a6252));
+        }
+      case 'radio':
+        final on = world.musicOn;
+        final win = const Rect.fromLTRB(214, 304, 274, 340);
+        c.drawRect(win, Paint()..color = on ? const Color(0xffd9a443) : const Color(0xff5a4a2a));
+        for (var k = 0; k < 10; k++) {
+          c.drawRect(Rect.fromLTWH(220 + k * 6.0, k.isOdd ? 320 : 326, 1, k.isOdd ? 12 : 6), Paint()..color = const Color(0xff2a2216));
+        }
+        final needle = 220 + ((on ? world.t * 3 : 0) % 54);
+        c.drawRect(Rect.fromLTWH(needle.floorToDouble(), 308, 2, 28), Paint()..color = const Color(0xffe0543f));
+        if (on) _glow(c, win.center, 70, const Color(0xffffb35c), .35);
+      case 'coffee':
+        if (world.pose == Pose.coffee) {
+          _glow(c, const Offset(184, 360), 60, const Color(0xffffe1b0), .25);
+        }
+    }
+    _tint(c, light);
+    _povParticles(c);
+  }
+
+  void _povParticles(Canvas c) {
+    for (final p in world.povParticles) {
+      final a = (1 - p.age / p.life).clamp(0.0, 1.0);
+      switch (p.kind) {
+        case 'heart':
+          _pattern(c, _heart, p.pos, const Color(0xffff7a93).withValues(alpha: a), scale: 3);
+        case 'note':
+          _pattern(c, _note, p.pos, const Color(0xfffff1b8).withValues(alpha: a), scale: 3);
+        case 'steam':
+          final r = 3 + p.age * 4;
+          c.drawRect(Rect.fromLTWH(p.pos.dx.floorToDouble(), p.pos.dy.floorToDouble(), r.floorToDouble(), r.floorToDouble()),
+              Paint()..color = const Color(0xffffffff).withValues(alpha: a * .45));
+        default:
+          c.drawRect(Rect.fromLTWH(p.pos.dx, p.pos.dy, 4, 4), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a));
+          c.drawRect(Rect.fromLTWH(p.pos.dx - 2, p.pos.dy + 1, 8, 2), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a * .6));
+      }
+    }
   }
 
   /// 다가간 시점일 때 가장자리를 살짝 어둡게 해서 그 물건에 눈이 가게 한다.
@@ -89,8 +191,9 @@ class ScenePainter extends CustomPainter {
     return _night;
   }
 
-  void _sky(Canvas c, double minute, double light) {
-    final g = RoomLayout.windowGlass;
+  void _sky(Canvas c, double minute, double light, {Rect g = RoomLayout.windowGlass}) {
+    // 가까이 본 큰 창문이면 건물과 빗줄기도 그만큼 많고 크게
+    final k = g.height / RoomLayout.windowGlass.height;
     c.save();
     c.clipRect(g);
     final cols = _skyColors(minute);
@@ -104,25 +207,28 @@ class ScenePainter extends CustomPainter {
     // 먼 빌딩
     final far = Color.lerp(const Color(0xff1b2140), const Color(0xff7d8ca0), light)!;
     final near = Color.lerp(const Color(0xff121629), const Color(0xff5f6d82), light)!;
-    _buildings(c, g, 11, far, 34, 70, light, .5);
-    _buildings(c, g, 29, near, 18, 46, light, 1);
+    _buildings(c, g, 11, far, 34 * k, 70 * k, light, .5, wScale: k > 1.5 ? 1.8 : 1);
+    _buildings(c, g, 29, near, 18 * k, 46 * k, light, 1, wScale: k > 1.5 ? 1.8 : 1);
     // 비
     final rain = Paint()..color = Color.lerp(const Color(0x88b9c8ff), const Color(0x99ffffff), light)!;
     final t = world.t;
-    for (var i = 0; i < 70; i++) {
+    final drops = (70 * k * k / 1.6).round();
+    for (var i = 0; i < drops; i++) {
       final sx = (i * 53.7) % g.width;
-      final speed = 150 + (i % 7) * 18;
+      final speed = (150 + (i % 7) * 18) * (k > 1.5 ? 1.9 : 1);
       final y = ((i * 97.3) + t * speed) % (g.height + 20) - 10;
       final x = (sx - y * .18) % g.width;
-      c.drawRect(Rect.fromLTWH(g.left + x, g.top + y, 1, 3 + (i % 3).toDouble()), rain);
+      c.drawRect(Rect.fromLTWH(g.left + x, g.top + y, 1, (3 + (i % 3)) * (k > 1.5 ? 2.0 : 1)), rain);
     }
     // 유리에 맺힌 물방울
     final drop = Paint()..color = const Color(0x55ffffff);
-    for (var i = 0; i < 9; i++) {
+    final beads = k > 1.5 ? 26 : 9;
+    final bs = k > 1.5 ? 3.0 : 2.0;
+    for (var i = 0; i < beads; i++) {
       final x = g.left + 6 + (i * 37.0) % (g.width - 12);
-      final y = g.top + ((i * 29.0) + t * (2 + i % 3)) % g.height;
-      c.drawRect(Rect.fromLTWH(x, y, 2, 2), drop);
-      c.drawRect(Rect.fromLTWH(x, y - 3, 1, 3), Paint()..color = const Color(0x22ffffff));
+      final y = g.top + ((i * 29.0) + t * (2 + i % 3) * (k > 1.5 ? 3 : 1)) % g.height;
+      c.drawRect(Rect.fromLTWH(x, y, bs, bs), drop);
+      c.drawRect(Rect.fromLTWH(x + bs / 2 - .5, y - bs * 2, 1, bs * 2), Paint()..color = const Color(0x22ffffff));
     }
     _fog(c, g);
     c.restore();
@@ -139,27 +245,30 @@ class ScenePainter extends CustomPainter {
       c.drawRect(band, Paint()..color = Color.fromRGBO(214, 222, 236, (.62 - i * .03) * f));
     }
     final clear = Paint()..blendMode = BlendMode.clear;
+    // 붓 굵기: 방 창문에서는 3px, 가까이 본 창문에서는 6px (손가락 굵기는 같다)
+    final brush = (g.width / RoomLayout.windowGlass.width * 3).clamp(3.0, 7.0).floorToDouble();
+    Offset at(Offset u) => Offset((g.left + u.dx * g.width).floorToDouble(), (g.top + u.dy * g.height).floorToDouble());
     for (final line in world.strokes) {
-      for (final pt in line) {
-        // 2px 픽셀 붓: 손가락 자국이 계단처럼 고운 픽셀로 남는다.
-        final x = pt.dx.floorToDouble(), y = pt.dy.floorToDouble();
-        c.drawRect(Rect.fromLTWH(x - 1, y - 1, 3, 3), clear);
+      for (final u in line) {
+        final pt = at(u);
+        c.drawRect(Rect.fromLTWH(pt.dx - brush / 2, pt.dy - brush / 2, brush, brush), clear);
       }
       // 아래로 흘러내린 물방울 꼬리
       if (line.length > 6) {
-        final end = line[line.length ~/ 2];
-        c.drawRect(Rect.fromLTWH(end.dx.floorToDouble(), end.dy + 2, 1, 5 * f), clear);
+        final end = at(line[line.length ~/ 2]);
+        c.drawRect(Rect.fromLTWH(end.dx, end.dy + brush / 2, (brush / 3).ceilToDouble(), brush * 2 * f), clear);
       }
     }
     c.restore();
   }
 
-  void _buildings(Canvas c, Rect g, int seed, Color col, double minH, double maxH, double light, double depth) {
+  void _buildings(Canvas c, Rect g, int seed, Color col, double minH, double maxH, double light, double depth,
+      {double wScale = 1}) {
     final r = Random(seed);
     var x = g.left - 4;
     final win = Paint();
     while (x < g.right) {
-      final w = 10 + r.nextInt(16).toDouble();
+      final w = (10 + r.nextInt(16).toDouble()) * wScale;
       final h = minH + r.nextDouble() * (maxH - minH);
       final top = g.bottom - h;
       c.drawRect(Rect.fromLTWH(x, top, w, h), Paint()..color = col);
@@ -183,6 +292,38 @@ class ScenePainter extends CustomPainter {
   // ───────── 모니터 ─────────
 
   static const _codeColors = [Color(0xff7fd1b9), Color(0xfff2c879), Color(0xff9aa8ff), Color(0xffe58a9a), Color(0xffd8dee9)];
+
+  /// 가까이 본 모니터: 코드가 흐르는 큰 화면.
+  void _bigScreen(Canvas c, Rect r) {
+    final on = world.pose == Pose.desk;
+    c.drawRect(r, Paint()..color = on ? const Color(0xff141b2d) : const Color(0xff10151f));
+    c.save();
+    c.clipRect(r);
+    // 편집기 틀: 왼쪽 줄 번호, 위 탭
+    c.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 12), Paint()..color = const Color(0xff1b2338));
+    c.drawRect(Rect.fromLTWH(r.left + 4, r.top + 3, 46, 7), Paint()..color = const Color(0xff2a3554));
+    c.drawRect(Rect.fromLTWH(r.left + 9, r.top + 5, 30, 2), Paint()..color = const Color(0xffd8dee9));
+    c.drawRect(Rect.fromLTWH(r.left + 54, r.top + 5, 26, 2), Paint()..color = const Color(0xff5a6582));
+    final scroll = on ? world.typing * 6 : 0.0;
+    final rnd = Random(5);
+    final lines = List.generate(48, (_) => (rnd.nextInt(5), 10 + rnd.nextInt(90), rnd.nextInt(5), rnd.nextDouble()));
+    const lh = 8.0;
+    for (var i = 0; i < 18; i++) {
+      final idx = (i + scroll.floor()) % lines.length;
+      final y = r.top + 18 + i * lh - (scroll % 1) * lh;
+      final l = lines[idx];
+      c.drawRect(Rect.fromLTWH(r.left + 4, y, 8, 3), Paint()..color = const Color(0xff3a4560));
+      var x = r.left + 20 + l.$1 * 10.0;
+      final len = l.$2.toDouble();
+      final split = len * (.25 + l.$4 * .4);
+      c.drawRect(Rect.fromLTWH(x, y, split, 3), Paint()..color = _codeColors[l.$3]);
+      c.drawRect(Rect.fromLTWH(x + split + 5, y, len - split, 3), Paint()..color = _codeColors[(l.$3 + 2) % 5]);
+    }
+    if (on && (world.t * 2).floor().isEven) {
+      c.drawRect(Rect.fromLTWH(r.left + 24, r.bottom - 14, 7, 5), Paint()..color = const Color(0xffffffff));
+    }
+    c.restore();
+  }
 
   void _monitor(Canvas c, double light) {
     final r = RoomLayout.monitor;

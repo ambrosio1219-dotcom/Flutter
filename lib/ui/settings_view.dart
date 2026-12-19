@@ -78,7 +78,7 @@ class _SettingsViewState extends State<SettingsView> {
       _row('시점 전환', [
         _chip('켜기', s.closeUp, () => _set(() => s.closeUp = true)),
         _chip('끄기', !s.closeUp, () => _set(() => s.closeUp = false)),
-      ], note: '물건 앞에 서면 그쪽으로 다가가 보여요.'),
+      ], note: '물건 앞에 서면 캐릭터 눈으로 본 장면으로 바뀌어요.'),
       _row('물건 화살표', [
         _chip('늘 보이기', s.arrowsAlways, () => _set(() => s.arrowsAlways = true)),
         _chip('움직일 때만', !s.arrowsAlways, () => _set(() => s.arrowsAlways = false)),

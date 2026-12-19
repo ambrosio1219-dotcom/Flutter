@@ -64,8 +64,35 @@ class World {
   /// 창문 김의 짙기 0~1. 낙서를 마치면 천천히 걷힌다.
   double fog = 0;
 
-  /// 낙서 선들 (방 좌표, 창유리 안).
+  /// 낙서 선들. 유리 안의 비율 좌표(0~1)로 둬서, 방 창문과 가까이 본 창문 어디에나 그린다.
   final List<List<Offset>> strokes = [];
+
+  /// 캐릭터 눈으로 본 장면. [povTarget]으로 들어가고, [povAlpha]가 1이면 다 보인다.
+  String? povTarget;
+  String? povScene; // 그리는 중인 장면 (나올 때 사라질 때까지 남는다)
+  double povAlpha = 0;
+  double _povDelay = 0;
+  final List<Particle> povParticles = [];
+
+  bool get inPov => povTarget != null;
+
+  void enterPov(String id, {double delay = .35}) {
+    povTarget = id;
+    povScene = id;
+    _povDelay = delay;
+  }
+
+  void exitPov() {
+    povTarget = null;
+  }
+
+  void emitPov(String kind, Offset at, {int count = 1, double spread = 6}) {
+    for (var i = 0; i < count; i++) {
+      final jitter = Offset((rnd.nextDouble() - .5) * spread, (rnd.nextDouble() - .5) * spread * .5);
+      final up = kind == 'spark' ? -60 - rnd.nextDouble() * 40 : -34 - rnd.nextDouble() * 18;
+      povParticles.add(Particle(kind, at + jitter, Offset((rnd.nextDouble() - .5) * 24, up), kind == 'steam' ? 2.2 : 2.4));
+    }
+  }
 
   void startDoodle() {
     doodling = true;
@@ -73,20 +100,21 @@ class World {
     strokes.clear();
   }
 
-  /// 손가락이 지나간 자리를 이어 붙인다. 점 사이가 멀면 사이를 채운다.
-  void doodleAt(Offset at, {bool newStroke = false}) {
-    if (!doodling || !RoomLayout.windowGlass.deflate(2).contains(at)) return;
+  /// 손가락이 지나간 자리를 이어 붙인다. [glass]는 지금 보이는 창유리 (방 또는 가까이 본 장면).
+  void doodleAt(Offset at, {Rect glass = RoomLayout.windowGlass, bool newStroke = false}) {
+    if (!doodling || !glass.deflate(2).contains(at)) return;
+    final u = Offset((at.dx - glass.left) / glass.width, (at.dy - glass.top) / glass.height);
     if (newStroke || strokes.isEmpty) {
-      strokes.add([at]);
+      strokes.add([u]);
       return;
     }
     final line = strokes.last;
     final last = line.last;
-    final d = (at - last).distance;
+    final d = Offset((u.dx - last.dx) * glass.width, (u.dy - last.dy) * glass.height).distance;
     if (d < 1) return;
     final n = (d / 1.5).ceil();
     for (var i = 1; i <= n; i++) {
-      line.add(Offset.lerp(last, at, i / n)!);
+      line.add(Offset.lerp(last, u, i / n)!);
     }
   }
 
@@ -206,6 +234,35 @@ class World {
       movedGlow -= dt;
     }
     cam.update(dt);
+    // 눈높이 장면으로 들어가고 나오기
+    if (povTarget != null) {
+      if (_povDelay > 0) {
+        _povDelay -= dt;
+      } else {
+        povAlpha = min(1, povAlpha + dt / .4);
+      }
+    } else if (povAlpha > 0) {
+      povAlpha = max(0, povAlpha - dt / .35);
+      if (povAlpha == 0) {
+        povScene = null;
+        povParticles.clear();
+      }
+    }
+    if (povScene == 'guitar' && pose == Pose.guitar && rnd.nextDouble() < dt * 2.4) {
+      emitPov('note', const Offset(230, 440), spread: 60);
+    }
+    if (povScene == 'coffee' && pose == Pose.coffee && rnd.nextDouble() < dt * 9) {
+      emitPov('steam', const Offset(184, 340), spread: 26);
+    }
+    if (povScene == 'radio' && musicOn && rnd.nextDouble() < dt * 1.2) {
+      emitPov('note', const Offset(136, 330), spread: 80);
+    }
+    for (final p in povParticles) {
+      p.age += dt;
+      p.pos += p.vel * dt;
+      p.vel = Offset(p.vel.dx + sin(p.age * 4 + p.pos.dy) * 14 * dt, p.vel.dy * (1 - dt * .4));
+    }
+    povParticles.removeWhere((p) => p.age >= p.life);
     if (!doodling && fog > 0) {
       fog -= dt / 24;
       if (fog <= 0) {

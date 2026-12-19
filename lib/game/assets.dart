@@ -5,7 +5,12 @@ import 'package:flutter/services.dart';
 
 /// 그림 파일을 읽어 둔다.
 class GameArt {
-  GameArt(this.room, this.sheet, this.frames, this.guitarGone);
+  GameArt(this.room, this.sheet, this.frames, this.guitarGone, this.pov);
+
+  /// 물건 앞에서 캐릭터 눈으로 본 장면 (360 x 720). 물건 id로 찾는다.
+  final Map<String, ui.Image> pov;
+
+  static const povIds = ['desk', 'window', 'coffee', 'guitar', 'shelf', 'cat', 'bed', 'radio', 'lamp', 'door', 'plant'];
   final ui.Image room;
 
   /// 기타를 들고 있을 때 벽 거치대에서 기타를 지운 조각 (206,192 위치).
@@ -33,6 +38,10 @@ class GameArt {
       final l = (v as List).cast<num>();
       frames[k] = ui.Rect.fromLTWH(l[0].toDouble(), l[1].toDouble(), l[2].toDouble(), l[3].toDouble());
     });
-    return _cache = GameArt(room, sheet, frames, guitarGone);
+    final pov = <String, ui.Image>{};
+    for (final id in povIds) {
+      pov[id] = await img('assets/art/pov_$id.png');
+    }
+    return _cache = GameArt(room, sheet, frames, guitarGone, pov);
   }
 }
