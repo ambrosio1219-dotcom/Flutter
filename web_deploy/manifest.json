@@ -6,7 +6,7 @@
     "background_color": "#3B2A1A",
     "theme_color": "#1E3A8A",
     "description": "잔잔한 픽셀 원룸에서 개발자로 자라는 힐링 성장 게임",
-    "orientation": "landscape",
+    "orientation": "portrait",
     "prefer_related_applications": false,
     "icons": [
         {
