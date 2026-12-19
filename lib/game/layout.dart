@@ -93,7 +93,7 @@ class Hotspot {
 }
 
 const hotspots = <Hotspot>[
-  Hotspot('cat', '고양이', Rect.fromLTRB(156, 412, 208, 458), Offset(182, 484), Facing.back),
+  Hotspot('cat', '고양이', Rect.fromLTRB(156, 412, 208, 458), Offset(224, 470), Facing.left),
   Hotspot('desk', '책상', Rect.fromLTRB(14, 168, 200, 296), Offset(112, 306), Facing.back),
   Hotspot('coffee', '커피 머신', Rect.fromLTRB(238, 166, 354, 286), Offset(268, 306), Facing.back),
   Hotspot('guitar', '기타', Rect.fromLTRB(200, 188, 238, 318), Offset(208, 322), Facing.front),

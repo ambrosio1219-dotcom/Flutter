@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:math';
 // 화면 사진을 찍는 도구. flutter test tool/shots/shot_test.dart
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -64,18 +65,63 @@ void main() {
       }
     }
 
+    // 방 좌표로 누르기 (시점이 다가가 있으면 화면 좌표로 바꿔서 누른다).
+    Future<void> room(Offset at) => tester.tapAt(state.world.cam.toScreen(at));
+
     await tester.tapAt(const Offset(180, 600));
     await wait(1);
     await shoot(tester, key, 'started');
-    await tester.tapAt(const Offset(182, 436));
+    // 창문 앞으로 가면 시점이 창문으로 다가간다.
+    await room(const Offset(107, 120));
+    await wait(5);
+    await shoot(tester, key, 'zoom_window');
+    // 김 서린 유리에 하트 그리기
+    await tester.tap(find.textContaining('낙서하기'));
+    await wait(.5);
+    Future<void> stroke(List<Offset> pts) async {
+      final g = await tester.startGesture(state.world.cam.toScreen(pts.first));
+      for (final q in pts.skip(1)) {
+        await g.moveTo(state.world.cam.toScreen(q));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+    }
+
+    final heart = <Offset>[];
+    for (var i = 0; i <= 40; i++) {
+      final t = i / 40 * 2 * pi;
+      heart.add(Offset(90 + 16 * pow(sin(t), 3).toDouble(),
+          120 - (13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t))));
+    }
+    await stroke(heart);
+    await stroke([const Offset(124, 104), const Offset(124, 136)]);
+    await stroke([const Offset(124, 104), const Offset(140, 104), const Offset(140, 120), const Offset(124, 120)]);
+    await stroke([const Offset(150, 104), const Offset(150, 136), const Offset(164, 136)]);
+    expect(state.world.strokes, isNotEmpty);
+    await wait(.3);
+    await shoot(tester, key, 'doodle');
+    await tester.tap(find.text('다 했어요'));
+    await wait(.5);
+    // 설정
+    await tester.tap(find.text('설정'));
+    await wait(.6);
+    await shoot(tester, key, 'settings');
+    await tester.tap(find.text('닫기'));
+    await wait(.3);
+    // 바닥을 누르면 걸어가면서 방 전체로 돌아온다.
+    await room(const Offset(180, 380));
+    await wait(3);
+    await room(const Offset(182, 436));
     await wait(5);
     await shoot(tester, key, 'cat_menu');
     await tester.tap(find.text('▶ 쓰다듬기'));
     await wait(.6);
     await shoot(tester, key, 'cat_pet');
-    await wait(4);
-    await tester.tapAt(const Offset(110, 200));
     await wait(6);
+    await room(const Offset(110, 200));
+    await wait(4.2);
+    await shoot(tester, key, 'zoom_desk');
+    await wait(1.8);
     await shoot(tester, key, 'desk');
     await tester.tap(find.textContaining('마지막 점수').first);
     await wait(1);
@@ -100,13 +146,13 @@ void main() {
     await shoot(tester, key, 'sql');
     state.closePanelForTest();
     await wait(2);
-    await tester.tapAt(const Offset(222, 250));
+    await room(const Offset(222, 250));
     await wait(4);
     await tester.tap(find.textContaining('기타 치기'));
     await wait(1.5);
     await shoot(tester, key, 'guitar');
     await wait(6);
-    await tester.tapAt(const Offset(300, 90));
+    await room(const Offset(300, 90));
     await wait(4);
     await shoot(tester, key, 'notebook');
     p.money = 100;
@@ -125,13 +171,13 @@ void main() {
     await wait(.3);
     await tester.tap(find.text('다 했어요'));
     await wait(1);
-    await tester.tapAt(const Offset(300, 90));
+    await room(const Offset(300, 90));
     await wait(4);
     await tester.tap(find.text('꾸미기'));
     await wait(.3);
     await tester.tap(find.text('15코인'));
     await wait(1);
-    await tester.tapAt(const Offset(300, 90));
+    await room(const Offset(300, 90));
     await wait(4);
     await tester.tap(find.text('꾸미기'));
     await wait(.3);

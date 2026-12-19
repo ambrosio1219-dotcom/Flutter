@@ -22,6 +22,13 @@ class Sound {
   int track = 0;
   bool musicOn = true;
 
+  /// 설정에서 고르는 크기 (0~1).
+  double sfxVolume = .7;
+  double rainLevel = .5;
+
+  /// 빗소리 실제 크기. 낮잠 때는 따로 낮춘다.
+  double get _rainBase => .44 * rainLevel;
+
   /// 첫 터치 때 부른다 (웹은 사용자가 누른 뒤에만 소리를 낼 수 있다).
   Future<void> start() async {
     if (!enabled || _ready || _starting) return;
@@ -33,7 +40,7 @@ class Sound {
       }
       _rain = await SoLoud.instance.loadAsset('assets/sfx/rain.ogg');
       _ready = true;
-      _rainHandle = SoLoud.instance.play(_rain!, volume: .22, looping: true);
+      _rainHandle = SoLoud.instance.play(_rain!, volume: _rainBase, looping: true);
       await _playTrack();
     } catch (e) {
       debugPrint('소리 준비 실패: $e');
@@ -73,14 +80,29 @@ class Sound {
   }
 
   void play(String name, {double volume = .7}) {
-    if (!_ready) return;
+    if (!_ready || sfxVolume <= 0) return;
     final s = _sfx[name];
     if (s == null) return;
-    SoLoud.instance.play(s, volume: volume);
+    SoLoud.instance.play(s, volume: volume * sfxVolume / .7);
   }
 
-  void setRainVolume(double v) {
+  /// 빗소리 크기. [scale] 1이 평소, 낮잠 때는 줄인다.
+  void setRainVolume(double scale) {
     if (!_ready || _rainHandle == null) return;
-    SoLoud.instance.setVolume(_rainHandle!, v);
+    SoLoud.instance.setVolume(_rainHandle!, _rainBase * scale);
+  }
+
+  /// 설정 화면에서 음악을 켜고 끈다.
+  Future<void> setMusic(bool on) async {
+    if (musicOn == on) return;
+    musicOn = on;
+    await _playTrack();
+  }
+
+  /// 설정 화면에서 곡을 고른다.
+  Future<void> pickTrack(int i) async {
+    track = i.clamp(0, tracks.length - 1);
+    musicOn = true;
+    await _playTrack();
   }
 }

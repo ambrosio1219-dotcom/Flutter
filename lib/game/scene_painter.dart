@@ -27,6 +27,11 @@ class ScenePainter extends CustomPainter {
     final s = size.width / RoomLayout.width;
     canvas.save();
     canvas.scale(s);
+    final cam = world.cam;
+    final v = cam.visible;
+    canvas.save();
+    canvas.scale(cam.zoom);
+    canvas.translate(-v.left, -v.top);
     final m = minute();
     final light = DayClock.daylight(m.round());
     _sky(canvas, m, light);
@@ -44,6 +49,24 @@ class ScenePainter extends CustomPainter {
     _particles(canvas);
     _markers(canvas);
     canvas.restore();
+    _vignette(canvas, cam.closeness);
+    canvas.restore();
+  }
+
+  /// 다가간 시점일 때 가장자리를 살짝 어둡게 해서 그 물건에 눈이 가게 한다.
+  void _vignette(Canvas c, double amount) {
+    if (amount <= .01) return;
+    const r = Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height);
+    c.drawRect(
+      r,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          r.center,
+          RoomLayout.height * .62,
+          [const Color(0x00000000), Color.fromRGBO(12, 8, 24, .42 * amount)],
+          [.55, 1],
+        ),
+    );
   }
 
   // ───────── 창밖 ─────────
@@ -100,6 +123,33 @@ class ScenePainter extends CustomPainter {
       final y = g.top + ((i * 29.0) + t * (2 + i % 3)) % g.height;
       c.drawRect(Rect.fromLTWH(x, y, 2, 2), drop);
       c.drawRect(Rect.fromLTWH(x, y - 3, 1, 3), Paint()..color = const Color(0x22ffffff));
+    }
+    _fog(c, g);
+    c.restore();
+  }
+
+  /// 창문에 서린 김과 손가락 낙서. 선은 김을 닦아 낸 자리라 바깥이 비쳐 보인다.
+  void _fog(Canvas c, Rect g) {
+    final f = world.fog;
+    if (f <= 0) return;
+    c.saveLayer(g, Paint());
+    // 김: 위쪽이 조금 더 짙고, 가장자리는 얼룩지게
+    for (var i = 0; i < 8; i++) {
+      final band = Rect.fromLTWH(g.left, g.top + g.height * i / 8, g.width, g.height / 8 + 1);
+      c.drawRect(band, Paint()..color = Color.fromRGBO(214, 222, 236, (.62 - i * .03) * f));
+    }
+    final clear = Paint()..blendMode = BlendMode.clear;
+    for (final line in world.strokes) {
+      for (final pt in line) {
+        // 2px 픽셀 붓: 손가락 자국이 계단처럼 고운 픽셀로 남는다.
+        final x = pt.dx.floorToDouble(), y = pt.dy.floorToDouble();
+        c.drawRect(Rect.fromLTWH(x - 1, y - 1, 3, 3), clear);
+      }
+      // 아래로 흘러내린 물방울 꼬리
+      if (line.length > 6) {
+        final end = line[line.length ~/ 2];
+        c.drawRect(Rect.fromLTWH(end.dx.floorToDouble(), end.dy + 2, 1, 5 * f), clear);
+      }
     }
     c.restore();
   }
@@ -357,11 +407,16 @@ class ScenePainter extends CustomPainter {
   static const _arrowFill = ['.......', '.#####.', '..###..', '...#...', '.......', '.......'];
 
   void _markers(Canvas c) {
+    if (!world.showMarkers) return;
     final bob = (sin(world.t * 4) * 2).roundToDouble();
-    for (final m in world.markers) {
-      final at = m + Offset(-7, bob - 16);
-      _pattern(c, _arrow, at, const Color(0xff2a2233), scale: 2);
-      _pattern(c, _arrowFill, at, const Color(0xfff2c879), scale: 2);
+    for (final h in hotspots) {
+      final a = world.markerAlpha(h);
+      if (a <= .02) continue;
+      // 또렷할수록 통통 튄다. 은은할 때는 가만히 있다.
+      final lift = a > .6 ? bob : 0.0;
+      final at = Offset(h.tap.center.dx - 7, h.tap.top - 16 + lift);
+      _pattern(c, _arrow, at, const Color(0xff2a2233).withValues(alpha: a), scale: 2);
+      _pattern(c, _arrowFill, at, const Color(0xfff2c879).withValues(alpha: a), scale: 2);
     }
   }
 

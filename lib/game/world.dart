@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'camera.dart';
 import 'layout.dart';
 
 enum Pose { idle, walk, desk, guitar, sleep, look, coffee, pet, out }
@@ -45,9 +46,67 @@ class World {
   bool musicOn = false;
   double typing = 0; // 모니터 코드가 흐르는 정도
   final List<Particle> particles = [];
-  final List<Offset> markers = []; // 처음 날에 눌러 볼 곳을 알려 주는 화살표
+  /// 물건 위 작은 화살표를 그릴지 (방에 들어온 뒤, 창이 안 열렸을 때).
+  bool showMarkers = false;
+
+  /// 화살표를 늘 은은하게 보일지 (설정). false면 걸을 때와 가까이 갔을 때만.
+  bool arrowsAlways = true;
+
+  /// 아직 안 눌러 본 곳 (첫날). 화살표를 더 또렷하게 통통 튀게 그린다.
+  final Set<String> hintIds = {};
+
+  /// 걷고 난 뒤 잠시 화살표를 또렷하게 두는 시간.
+  double movedGlow = 0;
+
+  /// 김 서린 창문에 손가락으로 낙서하는 중인지.
+  bool doodling = false;
+
+  /// 창문 김의 짙기 0~1. 낙서를 마치면 천천히 걷힌다.
+  double fog = 0;
+
+  /// 낙서 선들 (방 좌표, 창유리 안).
+  final List<List<Offset>> strokes = [];
+
+  void startDoodle() {
+    doodling = true;
+    fog = 1;
+    strokes.clear();
+  }
+
+  /// 손가락이 지나간 자리를 이어 붙인다. 점 사이가 멀면 사이를 채운다.
+  void doodleAt(Offset at, {bool newStroke = false}) {
+    if (!doodling || !RoomLayout.windowGlass.deflate(2).contains(at)) return;
+    if (newStroke || strokes.isEmpty) {
+      strokes.add([at]);
+      return;
+    }
+    final line = strokes.last;
+    final last = line.last;
+    final d = (at - last).distance;
+    if (d < 1) return;
+    final n = (d / 1.5).ceil();
+    for (var i = 1; i <= n; i++) {
+      line.add(Offset.lerp(last, at, i / n)!);
+    }
+  }
+
+  /// 물건 앞에 서면 그쪽으로 다가가는 시점.
+  final Camera cam = Camera();
 
   static const double speed = 62; // 초당 픽셀
+
+  /// 물건 위 화살표의 진하기 0~1. 늘 은은하게 있다가, 걸을 때와 가까이 가면 또렷해진다.
+  double markerAlpha(Hotspot h) {
+    if (!showMarkers) return 0;
+    final d = (player - h.stand).distance;
+    final near = (1 - (d - 30) / 70).clamp(0.0, 1.0);
+    final moving = (movedGlow / .6).clamp(0.0, 1.0);
+    final base = arrowsAlways ? .38 : 0.0;
+    var a = max(base, max(near, moving * .85));
+    if (hintIds.contains(h.id)) a = max(a, .9);
+    if (cam.focus == h.id) a = 0; // 이미 그 앞에 와 있다
+    return a;
+  }
 
   bool get busy => pose == Pose.desk || pose == Pose.guitar || pose == Pose.sleep || pose == Pose.out;
 
@@ -55,6 +114,7 @@ class World {
   void walkTo(Offset target, {String? hotspot}) {
     if (pose == Pose.sleep || pose == Pose.out) return;
     final to = hotspot == null ? RoomLayout.clampToFloor(target) : target;
+    if (hotspot != cam.focus) cam.focus = null;
     path = PathFinder.find(player, to);
     goingTo = hotspot;
     arrivedAt = null;
@@ -139,6 +199,19 @@ class World {
     }
     if (pose == Pose.desk) {
       typing += dt;
+    }
+    if (pose == Pose.walk) {
+      movedGlow = 1.6;
+    } else if (movedGlow > 0) {
+      movedGlow -= dt;
+    }
+    cam.update(dt);
+    if (!doodling && fog > 0) {
+      fog -= dt / 24;
+      if (fog <= 0) {
+        fog = 0;
+        strokes.clear();
+      }
     }
     // 고양이
     if (catAwakeFor > 0) {

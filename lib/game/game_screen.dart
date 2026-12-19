@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import '../audio/sound.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
+import '../model/settings.dart';
+import '../ui/settings_view.dart';
 import '../model/store.dart';
 import '../ui/desk_hub.dart';
 import '../ui/ide.dart';
@@ -20,7 +22,7 @@ import 'layout.dart';
 import 'scene_painter.dart';
 import 'world.dart';
 
-enum Panel { none, desk, problem, concept, notebook, summary }
+enum Panel { none, desk, problem, concept, notebook, summary, settings }
 
 class TimedActivity {
   TimedActivity(this.seconds, this.done);
@@ -71,6 +73,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   final Set<String> visited = {};
   String? careerUp;
   bool sleptTonight = false;
+  Settings settings = Settings();
+
+  /// 시점이 다가간 뒤에 열 창 (책상, 공책).
+  Panel? pendingPanel;
+  double pendingIn = 0;
+
+  /// 물건 앞에서 아무것도 안 하고 있는 시간. 길어지면 방 전체로 돌아온다.
+  double focusIdle = 0;
 
   static const _firstDayHints = ['desk', 'coffee', 'cat', 'shelf', 'bed'];
 
@@ -85,6 +95,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   Future<void> _load() async {
     final a = await GameArt.load();
+    final st = widget.persist ? await SettingsStore.load() : Settings();
     Progress loaded;
     if (widget.initial != null) {
       loaded = widget.initial!;
@@ -99,6 +110,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() {
       art = a;
       p = loaded;
+      settings = st;
+      _applySettings();
       world.decor = p.decor;
       _applyFootprints();
       if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
@@ -138,8 +151,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
     world.update(dt);
     if (started) {
-      if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating) {
-        clock += dt * DayClock.minutesPerSecond;
+      if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
+        clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
         if (clock >= DayClock.endMinute) {
           clock = DayClock.endMinute - 1.0;
           _endDay(slept: false);
@@ -157,6 +170,32 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       if (thoughtLeft > 0) {
         thoughtLeft -= dt;
         if (thoughtLeft <= 0) setState(() => thought = null);
+      }
+      // 할 일이 끝나고 말풍선도 사라지면 잠시 뒤 방 전체 시점으로 돌아온다.
+      final idleThere = world.cam.focus != null &&
+          menuFor == null &&
+          act == null &&
+          thought == null &&
+          panel == Panel.none &&
+          pendingPanel == null &&
+          !world.doodling &&
+          (world.pose == Pose.idle);
+      if (idleThere) {
+        focusIdle += dt;
+        if (focusIdle > 1.2) {
+          world.cam.focus = null;
+          focusIdle = 0;
+        }
+      } else {
+        focusIdle = 0;
+      }
+      if (pendingPanel != null) {
+        pendingIn -= dt;
+        if (pendingIn <= 0 || world.cam.settled) {
+          final next = pendingPanel!;
+          pendingPanel = null;
+          setState(() => panel = next);
+        }
       }
       final arrived = world.arrivedAt;
       if (arrived != null) {
@@ -189,13 +228,58 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   void _refreshMarkers() {
-    world.markers.clear();
+    world.showMarkers = started;
+    world.hintIds.clear();
     if (p.day != 1) return;
     for (final id in _firstDayHints) {
-      if (visited.contains(id)) continue;
-      final h = hotspotById(id)!;
-      world.markers.add(Offset(h.tap.center.dx, h.tap.top));
+      if (!visited.contains(id)) world.hintIds.add(id);
     }
+  }
+
+  void _applySettings() {
+    Sound.i.sfxVolume = settings.sfx;
+    Sound.i.rainLevel = settings.rain;
+    Sound.i.setRainVolume(world.pose == Pose.sleep ? 1.6 : 1);
+    Sound.i.setMusic(settings.music);
+    world.cam.enabled = settings.closeUp;
+    world.arrowsAlways = settings.arrowsAlways;
+  }
+
+  void _settingsChanged() {
+    setState(_applySettings);
+    if (widget.persist) SettingsStore.save(settings);
+  }
+
+  void _openSettings() {
+    if (!started || world.decorating) return;
+    Sound.i.play('page', volume: .4);
+    setState(() {
+      menuFor = null;
+      pendingPanel = null;
+      panel = Panel.settings;
+    });
+  }
+
+  Future<void> _resetProgress() async {
+    final fresh = Progress()..seenIntro = true;
+    p.decor.clear();
+    setState(() {
+      p = fresh;
+      world.decor = p.decor;
+      _applyFootprints();
+      clock = p.minute.toDouble();
+      coffeeToday = 0;
+      petInspiredToday = false;
+      duckToday = false;
+      visited.clear();
+      panel = Panel.none;
+      world.cam.focus = null;
+      world.standUp();
+      world.player = const Offset(190, 380);
+      _refreshMarkers();
+    });
+    await _save();
+    _say('새 마음으로 처음부터. D1 아침이에요.');
   }
 
   // ───────── 입력 ─────────
@@ -219,12 +303,20 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
   }
 
+  /// 화면에서 누른 곳 (360 x 720 가상 좌표).
+  void _tapScreen(Offset screen) => _tapRoom(world.cam.toRoom(screen));
+
   void _tapRoom(Offset at) {
     if (!started) {
       _start();
       return;
     }
+    if (pendingPanel != null) return;
     if (act != null || world.decorating) return;
+    if (world.doodling) {
+      world.doodleAt(at, newStroke: true);
+      return;
+    }
     if (menuFor != null) {
       setState(() => menuFor = null);
     }
@@ -242,17 +334,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.walkTo(at);
   }
 
+  void _openAfterZoom(Panel next) {
+    pendingPanel = next;
+    pendingIn = settings.closeUp ? .75 : 0;
+  }
+
   void _arrive(String id) {
     visited.add(id);
     _refreshMarkers();
+    world.cam.focus = id;
     switch (id) {
       case 'desk':
         world.player = const Offset(112, 306);
         world.startPose(Pose.desk);
-        setState(() => panel = Panel.desk);
+        _openAfterZoom(Panel.desk);
         Sound.i.play('page', volume: .4);
       case 'shelf':
-        setState(() => panel = Panel.notebook);
+        _openAfterZoom(Panel.notebook);
         Sound.i.play('page', volume: .5);
       case 'radio':
         Sound.i.nextTrack().then((name) => _say('라디오: $name'));
@@ -279,7 +377,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           _MenuItem('낮잠 · 1시간 30분', _nap),
         ];
       case 'window':
-        return [_MenuItem('비 구경하기 · 10분', _watchRain)];
+        return [
+          _MenuItem('비 구경하기 · 10분', _watchRain),
+          _MenuItem('김 서린 유리에 낙서하기', _startDoodle),
+        ];
       case 'door':
         return [_MenuItem('산책 다녀오기 · 40분', _walkOut)];
       case 'plant':
@@ -341,14 +442,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _nap() {
     setState(() => menuFor = null);
+    world.cam.focus = 'bed';
     world.startPose(Pose.sleep);
     fadeTarget = .55;
     Sound.i.play('sleep', volume: .5);
-    Sound.i.setRainVolume(.35);
+    Sound.i.setRainVolume(1.6);
     act = TimedActivity(3.6, () {
       fadeTarget = 0;
       world.standUp();
-      Sound.i.setRainVolume(.22);
+      Sound.i.setRainVolume(1);
       _spend(90);
       _rest(25);
       _say('푹 잤다. 개운해요. 컨디션 +25');
@@ -358,6 +460,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _sleep() {
     setState(() => menuFor = null);
+    world.cam.focus = 'bed';
     world.startPose(Pose.sleep);
     fadeTarget = .85;
     Sound.i.play('sleep', volume: .5);
@@ -378,6 +481,64 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1',
       ]));
     });
+  }
+
+  void _startDoodle() {
+    setState(() {
+      menuFor = null;
+      world.facing = Facing.back;
+      world.startDoodle();
+    });
+    Sound.i.play('tap', volume: .3);
+    _say('후~ 하고 불었더니 유리가 뿌예졌어요.', seconds: 2.4);
+  }
+
+  void _finishDoodle() {
+    final drew = world.strokes.isNotEmpty;
+    setState(() => world.doodling = false);
+    _spend(10);
+    if (drew) {
+      _rest(4);
+      _say(_pick(const [
+        '그림 너머로 비가 보여요. 영감 +1',
+        '내일은 맑았으면. 영감 +1',
+        '김이 걷히면 그림도 사라지겠죠. 영감 +1',
+      ]));
+    } else {
+      _say('그냥 멍하니 보고 있었어요.');
+    }
+    _save();
+  }
+
+  List<Widget> _doodleBar() {
+    return [
+      Positioned(
+        left: 12,
+        right: 12,
+        bottom: 26,
+        child: PixelBox(
+          fill: Pal.paper,
+          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('김 서린 창문', style: px(13, bold: true)),
+                const SizedBox(height: 2),
+                Text('유리 위를 손가락으로 문질러 그려요.', style: px(10, color: Pal.inkSoft)),
+              ]),
+            ),
+            PixelButton(
+              label: '다시',
+              onTap: () => setState(() => world.strokes.clear()),
+              size: 11,
+              fill: Pal.paperDark,
+            ),
+            const SizedBox(width: 6),
+            PixelButton(label: '다 했어요', onTap: _finishDoodle, size: 11),
+          ]),
+        ),
+      ),
+    ];
   }
 
   void _walkOut() {
@@ -451,6 +612,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.startPose(Pose.sleep);
       fadeTarget = .85;
     }
+    world.cam.focus = 'bed';
     setState(() {
       panel = Panel.summary;
       menuFor = null;
@@ -466,6 +628,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     fadeTarget = 0;
     world.standUp();
     world.player = const Offset(154, 640);
+    world.cam.focus = null;
     _refreshMarkers();
     setState(() => panel = Panel.none);
     Sound.i.play('ok', volume: .4);
@@ -575,6 +738,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       panel = Panel.none;
       menuFor = null;
       world.decorating = true;
+      world.cam.focus = null;
       world.dragging = select;
       world.path.clear();
       if (world.pose == Pose.walk) world.pose = Pose.idle;
@@ -675,13 +839,16 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(60);
     Sound.i.play('coin', volume: .5);
     setState(() => panel = Panel.none);
+    world.cam.focus = null;
     world.standUp();
     _say('사이드 프로젝트 Lv.${p.sideProject}! 커밋 완료. +5코인');
     _save();
   }
 
   void _closePanel() {
-    final wasDesk = panel != Panel.notebook;
+    final wasDesk = panel != Panel.notebook && panel != Panel.settings;
+    final wasSettings = panel == Panel.settings;
+    if (!wasSettings) world.cam.focus = null;
     setState(() {
       panel = Panel.none;
       problem = null;
@@ -741,10 +908,18 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tapRoom(d.localPosition),
+            onTapUp: (d) => _tapScreen(d.localPosition),
             dragStartBehavior: DragStartBehavior.down,
-            onPanStart: world.decorating ? (d) => _dragStart(d.localPosition) : null,
-            onPanUpdate: world.decorating ? (d) => _dragMove(d.localPosition, d.delta) : null,
+            onPanStart: world.decorating
+                ? (d) => _dragStart(world.cam.toRoom(d.localPosition))
+                : world.doodling
+                    ? (d) => world.doodleAt(world.cam.toRoom(d.localPosition), newStroke: true)
+                    : null,
+            onPanUpdate: world.decorating
+                ? (d) => _dragMove(world.cam.toRoom(d.localPosition), d.delta / world.cam.zoom)
+                : world.doodling
+                    ? (d) => world.doodleAt(world.cam.toRoom(d.localPosition))
+                    : null,
             onPanEnd: world.decorating ? (_) => _dragEnd() : null,
             child: CustomPaint(
               painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
@@ -770,21 +945,30 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               child: const SizedBox.expand(),
             ),
           ),
-        if (started && panel == Panel.none && menuFor == null && !world.decorating)
-          for (final h in hotspots)
-            Positioned.fromRect(
-              rect: h.tap,
-              child: Semantics(
-                button: true,
-                label: h.label,
-                onTap: () => _tapRoom(h.tap.center),
-                child: const SizedBox.expand(),
-              ),
+        if (started && panel == Panel.none && menuFor == null && !world.decorating && !world.doodling)
+          Positioned.fill(
+            child: ValueListenableBuilder(
+              valueListenable: frame,
+              builder: (context, _, _) => Stack(children: [
+                for (final h in hotspots)
+                  Positioned.fromRect(
+                    rect: world.cam.rectToScreen(h.tap),
+                    child: Semantics(
+                      button: true,
+                      label: h.label,
+                      onTap: () => _tapRoom(h.tap.center),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              ]),
             ),
+          ),
         if (!started) ..._title(),
         if (started) _hud(),
+        if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
         if (started && panel == Panel.none && !world.decorating) _bubble(),
         if (world.decorating) ..._decorBar(),
+        if (world.doodling) ..._doodleBar(),
         if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
         if (panel == Panel.notebook)
           Positioned(
@@ -811,6 +995,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           ),
         if (panel == Panel.summary) _summary(),
+        if (panel == Panel.settings)
+          Positioned(
+            left: 14,
+            right: 14,
+            top: 52,
+            bottom: 24,
+            child: SettingsView(
+              settings: settings,
+              onChanged: _settingsChanged,
+              onClose: _closePanel,
+              onReset: _resetProgress,
+            ),
+          ),
       ]),
     );
   }
@@ -868,6 +1065,38 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     ];
   }
 
+  Widget _settingsButton() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 8,
+      child: Center(
+        child: Semantics(
+          button: true,
+          label: '설정',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openSettings,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: PixelBox(
+                fill: const Color(0xdd2a2233),
+                border: const Color(0xff12101a),
+                shadow: false,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  CustomPaint(size: const Size(9, 9), painter: _Gear()),
+                  const SizedBox(width: 4),
+                  Text('설정', style: px(10, color: Pal.paper, height: 1.2)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _hud() {
     final m = clock.floor();
     return Positioned(
@@ -920,10 +1149,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       builder: (context, _, _) {
         final menu = menuFor == null ? const <_MenuItem>[] : _menu(menuFor!);
         if (menu.isEmpty && thought == null) return const SizedBox.shrink();
-        final anchor = world.pose == Pose.sleep ? const Offset(70, 590) : world.player;
+        final anchor = world.cam.toScreen(world.pose == Pose.sleep ? const Offset(70, 590) : world.player);
+        final headroom = 66 * world.cam.zoom;
         const w = 196.0;
         final left = (anchor.dx - w / 2).clamp(6.0, RoomLayout.width - w - 6);
-        final bottom = RoomLayout.height - anchor.dy + 66;
+        final bottom = RoomLayout.height - anchor.dy + headroom;
         final tailX = (anchor.dx - left - 6).clamp(10.0, w - 20);
         return Positioned(
           left: left,
@@ -1080,4 +1310,32 @@ class _Tail extends CustomPainter {
 Future<void> setupSystemUi() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+}
+
+/// 9 x 9 픽셀 톱니바퀴.
+class _Gear extends CustomPainter {
+  static const _rows = [
+    '...#.#...',
+    '..#####..',
+    '.##...##.',
+    '##.....##',
+    '.#..#..#.',
+    '##.....##',
+    '.##...##.',
+    '..#####..',
+    '...#.#...',
+  ];
+
+  @override
+  void paint(Canvas c, Size s) {
+    final paint = Paint()..color = Pal.note;
+    for (var y = 0; y < _rows.length; y++) {
+      for (var x = 0; x < _rows[y].length; x++) {
+        if (_rows[y][x] == '#') c.drawRect(Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
