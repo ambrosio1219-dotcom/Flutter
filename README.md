@@ -3,7 +3,7 @@
 비 오는 밤 원룸에서 컴공 학생이 개발자로 자라는 잔잔한 픽셀 성장 게임 (Flutter).
 
 - 소스 브랜치: `dev-life` / 웹 빌드 브랜치: `dev-life-web`
-- 앱 이름과 앱 ID는 아직 예전 것(Hero Dash, `hero_dash`)을 그대로 쓴다. 바꾸기 전에 지석 님 확인 필요.
+- 앱 이름: 개발자 키우기 / 앱 ID: `io.github.ambrosio1219.devlife` / Dart 패키지: `dev_life` (2026-12-20 지석 님 결정으로 Hero Dash에서 바꿈)
 
 ## 하는 일
 

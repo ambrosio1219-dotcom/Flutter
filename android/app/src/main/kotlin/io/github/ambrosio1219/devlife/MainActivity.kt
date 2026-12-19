@@ -1,4 +1,4 @@
-package io.github.ambrosio1219.herodash
+package io.github.ambrosio1219.devlife
 
 import io.flutter.embedding.android.FlutterActivity
 

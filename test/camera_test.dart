@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hero_dash/game/camera.dart';
-import 'package:hero_dash/game/layout.dart';
-import 'package:hero_dash/game/world.dart';
-import 'package:hero_dash/model/settings.dart';
+import 'package:dev_life/game/camera.dart';
+import 'package:dev_life/game/layout.dart';
+import 'package:dev_life/game/world.dart';
+import 'package:dev_life/model/settings.dart';
 
 void main() {
   test('모든 물건에 다가가는 시점이 있고, 그 물건과 서는 자리가 화면 안에 보인다', () {

@@ -16,7 +16,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "io.github.ambrosio1219.herodash"
+    namespace = "io.github.ambrosio1219.devlife"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         // Google Play에 처음 올린 뒤에는 바꿀 수 없는 앱 고유 ID.
-        applicationId = "io.github.ambrosio1219.herodash"
+        applicationId = "io.github.ambrosio1219.devlife"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

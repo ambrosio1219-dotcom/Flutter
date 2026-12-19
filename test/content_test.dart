@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hero_dash/learn/content.dart';
-import 'package:hero_dash/learn/sql_engine.dart';
+import 'package:dev_life/learn/content.dart';
+import 'package:dev_life/learn/sql_engine.dart';
 
 void main() {
   test('문제 id는 모두 다르고 개념 카드가 있다', () {

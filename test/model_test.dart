@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hero_dash/game/decor.dart';
-import 'package:hero_dash/game/layout.dart';
-import 'package:hero_dash/model/progress.dart';
+import 'package:dev_life/game/decor.dart';
+import 'package:dev_life/game/layout.dart';
+import 'package:dev_life/model/progress.dart';
 
 void main() {
   test('진행 상황을 저장하고 다시 읽는다', () {
