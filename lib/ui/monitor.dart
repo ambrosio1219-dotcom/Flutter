@@ -755,14 +755,20 @@ class _ChatAppState extends State<_ChatApp> {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      EditableText(
-                        controller: ctrl,
-                        focusNode: focus,
-                        style: px(12, color: Pal.ideText),
-                        cursorColor: Pal.green,
-                        backgroundCursorColor: Pal.ideDim,
-                        onSubmitted: _send,
-                        textInputAction: TextInputAction.send,
+                      // 웹 화면 읽기 층에서 입력칸이 '사용 안 함'으로 잡히면 눌러도 키보드가 안 뜬다.
+                      Semantics(
+                        enabled: true,
+                        textField: true,
+                        label: '선배에게 하고 싶은 말',
+                        child: EditableText(
+                          controller: ctrl,
+                          focusNode: focus,
+                          style: px(12, color: Pal.ideText),
+                          cursorColor: Pal.green,
+                          backgroundCursorColor: Pal.ideDim,
+                          onSubmitted: _send,
+                          textInputAction: TextInputAction.send,
+                        ),
                       ),
                     ],
                   ),
