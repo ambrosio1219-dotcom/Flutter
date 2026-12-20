@@ -19397,7 +19397,7 @@ $iB9:1}
 A.a7j.prototype={
 $1(a){var s=A.c5().b
 s=s==null?null:s.canvasKitBaseUrl
-return(s==null?"canvaskit/":s)+a},
+return(s==null?"https://www.gstatic.com/flutter-canvaskit/95122026668d749d712dbdb069255e7385e5029f/":s)+a},
 $S:104}
 A.Do.prototype={
 ghb(){var s=this.b
