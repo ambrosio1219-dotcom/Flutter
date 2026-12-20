@@ -56,5 +56,20 @@
   -->
   <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
+<script>
+// 시험용: F9 를 누르면 모든 WebGL 판을 잃었다가 되살린다 (사파리에서 일어나는 일 흉내)
+(function(){
+  function canvases(root, out){ root.querySelectorAll('*').forEach(function(el){ if (el.tagName === 'CANVAS') out.push(el); if (el.shadowRoot) canvases(el.shadowRoot, out); }); return out; }
+  window.addEventListener('keydown', function(e){
+    if (e.key !== 'F9') return;
+    canvases(document, []).forEach(function(c){
+      var gl = c.getContext('webgl2') || c.getContext('webgl');
+      var ext = gl && gl.getExtension('WEBGL_lose_context');
+      if (ext) { ext.loseContext(); setTimeout(function(){ ext.restoreContext(); }, 400); }
+    });
+    document.title = 'lost ' + canvases(document, []).length;
+  }, true);
+})();
+</script>
 </body>
 </html>
