@@ -12,10 +12,13 @@ import '../game/career_path.dart';
 import '../game/economy.dart';
 import '../game/life.dart';
 import '../game/my_app_sim.dart';
+import '../game/people.dart';
 import '../model/my_app.dart';
+import '../model/team.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
 import 'desk_hub.dart';
+import 'faces.dart';
 import 'ide.dart';
 import 'pixel.dart';
 
@@ -37,6 +40,7 @@ class MonitorHooks {
     required this.notify,
     required this.allNight,
     required this.minuteNow,
+    required this.story,
   });
   final Progress progress;
   final String Function() clock;
@@ -63,6 +67,9 @@ class MonitorHooks {
 
   /// 지금 시각 (분, 밤새면 24시를 넘는다).
   final int Function() minuteNow;
+
+  /// 친해져서 새로 열린 이야기들을 보여 준다.
+  final void Function(List<StoryBeat> beats) story;
 }
 
 /// 앱 목록 (바탕화면 아이콘 순서).
@@ -78,6 +85,8 @@ const monitorApps = <(String, String)>[
   ('calendar', '달력'),
   ('myapp', '내 앱'),
   ('path', '진로'),
+  ('friends', '친구'),
+  ('team', '팀플'),
   ('side', '사이드 프로젝트'),
 ];
 
@@ -197,6 +206,10 @@ class MonitorView extends StatelessWidget {
         return _CalendarApp(hooks: hooks);
       case 'path':
         return _PathApp(hooks: hooks);
+      case 'friends':
+        return _FriendsApp(hooks: hooks);
+      case 'team':
+        return _TeamApp(hooks: hooks);
     }
     return const SizedBox.shrink();
   }
@@ -364,6 +377,8 @@ class _Desktop extends StatelessWidget {
         return n == 0 ? null : n;
       case 'path':
         return canPickPath(p) && p.path.isEmpty ? 1 : null;
+      case 'team':
+        return p.team != null && teamDaysLeft(p) <= 1 ? 1 : null;
     }
     return null;
   }
@@ -463,6 +478,7 @@ class _AppIcon extends CustomPainter {
     'o': Color(0xffc9772f),
     'p': Color(0xffb9a4e3),
     'n': Color(0xff8a5a3c),
+    's': Color(0xfff3cfb1),
   };
 
   static const _icons = <String, List<String>>{
@@ -641,6 +657,38 @@ class _AppIcon extends CustomPainter {
       '.....nnnn.....',
       '....GGGGGG....',
       '..............',
+    ],
+    'friends': [
+      '..............',
+      '..nnnn....kkk.',
+      '.nnnnnn..kkkkk',
+      '.nssssn..kssss',
+      '.sksksn..skssk',
+      '.ssssss..sssss',
+      '..srrs....sss.',
+      '..rrrr...bbbb.',
+      '.rrrrrr.bbbbbb',
+      '.rrrrrr.bbbbbb',
+      '.rrrrrr.bbbbbb',
+      '..............',
+      '..............',
+      '..............',
+    ],
+    'team': [
+      '.kkkkkkkkkkkk.',
+      '.kwwwwwwwwwwk.',
+      '.kwBBwBBwBBwk.',
+      '.kwwwwwwwwwwk.',
+      '.kwyywggwrrwk.',
+      '.kwyywggwrrwk.',
+      '.kwwwwwwwwwwk.',
+      '.kwyywggwwwwk.',
+      '.kwyywggwwwwk.',
+      '.kwwwwwwwwwwk.',
+      '.kwyywwwwwwwk.',
+      '.kwyywwwwwwwk.',
+      '.kkkkkkkkkkkk.',
+      '....k....k....',
     ],
     'side': [
       '......ww......',
@@ -843,6 +891,11 @@ class _ChatAppState extends State<_ChatApp> {
     final p = widget.hooks.progress;
     mentor.record('me', t);
     if (!p.todayLog.any((e) => e.startsWith('chat|'))) widget.hooks.log('chat', '');
+    // 하루 첫 메신저 대화는 선배와 조금 더 가까워진다.
+    if (p.talkedDay['minji_chat'] != p.day) {
+      p.talkedDay['minji_chat'] = p.day;
+      widget.hooks.story(addBond(p, 'minji', 3));
+    }
     setState(() => typing = true);
     widget.hooks.sfx('tap');
     Future.delayed(Duration(milliseconds: 600 + min(900, t.length * 30)), () {
@@ -1994,5 +2047,368 @@ class _CalendarApp extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+// ───────────────── 친구 (이어지는 관계) ─────────────────
+
+class _FriendsApp extends StatefulWidget {
+  const _FriendsApp({required this.hooks});
+  final MonitorHooks hooks;
+
+  @override
+  State<_FriendsApp> createState() => _FriendsAppState();
+}
+
+class _FriendsAppState extends State<_FriendsApp> {
+  String who = 'minji';
+  String? reply;
+
+  Progress get p => widget.hooks.progress;
+
+  void _talk(int topic) {
+    final (text, beats) = talk(p, who, topic, Random(p.day * 17 + topic + p.talkedDay.length));
+    widget.hooks.sfx('tap');
+    setState(() => reply = text);
+    if (beats.isNotEmpty) widget.hooks.story(beats);
+    widget.hooks.save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final known = [minji, ...metPeers(p)];
+    final left = peers.length - metPeers(p).length;
+    final x = personById(who);
+    final lv = bondLevel(p, who);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 200,
+          child: ListView(
+            padding: const EdgeInsets.all(8),
+            children: [
+              for (final k in known)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() {
+                    who = k.id;
+                    reply = null;
+                  }),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.all(4),
+                    color: k.id == who ? const Color(0xff2e3a5a) : Pal.ideLine,
+                    child: Row(
+                      children: [
+                        PersonFace(k, size: 28),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                k.name + (talkedToday(p, k.id) ? '' : ' ●'),
+                                style: px(11, color: Pal.ideText, bold: true),
+                              ),
+                              const SizedBox(height: 2),
+                              Container(
+                                height: 4,
+                                color: const Color(0xff161c2c),
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: bondOf(p, k.id) / 100,
+                                  child: Container(color: Pal.red),
+                                ),
+                              ),
+                              Text(bondLabel(p, k.id), style: px(9, color: Pal.ideDim)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (left > 0)
+                Text('학교에 가면 동기를 $left명 더 만날 수 있어요. (현관 → 학교)', style: px(9, color: Pal.ideDim, height: 1.5)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+            children: [
+              Row(
+                children: [
+                  PersonFace(x, size: 44),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${x.name} · ${traitNames[x.trait]} · ${bondLabel(p, who)} (${bondOf(p, who)})',
+                          style: px(12, color: Pal.ideText, bold: true),
+                        ),
+                        Text(x.who, style: px(10, color: Pal.ideDim)),
+                        if (x.id != 'minji')
+                          Text(
+                            Role.values.map((r) => '${roleNames[r]} ${'★' * (x.skill[r] ?? 1)}').join('  '),
+                            style: px(9, color: Pal.yellow),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < talkTopics.length; i++) _btn(talkTopics[i], () => _talk(i), color: Pal.blue),
+                ],
+              ),
+              if (reply != null)
+                _card(
+                  edge: Pal.blue,
+                  child: Text('${x.name}: $reply', style: px(11, color: Pal.ideText, height: 1.5)),
+                ),
+              Text(
+                talkedToday(p, who) ? '오늘은 이미 이야기를 나눴어요. 내일 또 하면 더 친해져요.' : '하루에 한 번 이야기하면 더 친해져요.',
+                style: px(9, color: Pal.ideDim),
+              ),
+              const SizedBox(height: 6),
+              Text('${jo(x.name, '과', '와')}의 이야기', style: px(11, color: Pal.ideText, bold: true)),
+              const SizedBox(height: 2),
+              for (var s = 1; s <= 4; s++)
+                if (s <= lv && storyFor(who, s) != null)
+                  _card(
+                    edge: Pal.yellow,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(storyFor(who, s)!.title, style: px(11, color: Pal.yellow, bold: true)),
+                        Text(storyFor(who, s)!.text, style: px(10, color: Pal.ideText, height: 1.5)),
+                      ],
+                    ),
+                  )
+                else
+                  _card(
+                    edge: Pal.ideDim,
+                    child: Text('??? · 친한 정도 ${bondSteps[s - 1]}이 되면 열려요', style: px(10, color: Pal.ideDim)),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ───────────────── 팀플 ─────────────────
+
+class _TeamApp extends StatefulWidget {
+  const _TeamApp({required this.hooks});
+  final MonitorHooks hooks;
+
+  @override
+  State<_TeamApp> createState() => _TeamAppState();
+}
+
+class _TeamAppState extends State<_TeamApp> {
+  String kind = 'class';
+  Role me = Role.dev;
+  final Map<String, Role> pick = {};
+
+  Progress get p => widget.hooks.progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = p.team;
+    return ListView(padding: const EdgeInsets.all(10), children: t == null ? _setup() : _running(t));
+  }
+
+  List<Widget> _setup() {
+    final pool = recruitable(p);
+    final roles = {me, ...pick.values};
+    return [
+      _head('팀 프로젝트', '동기를 모아 역할을 나누면, 성격과 실력에 따라 결과가 달라져요.'),
+      if (p.teamResults.isNotEmpty)
+        Text(
+          '지난 결과: ${p.teamResults.map((r) => '${teamKindOf(r.split(':').first).title} ${r.split(':').last}').join(' · ')}',
+          style: px(10, color: Pal.yellow),
+        ),
+      if (pool.isEmpty) ...[
+        _card(
+          edge: Pal.ideDim,
+          child: Text('아직 함께할 동기가 없어요. 현관에서 학교에 가서 "동기 만나기"를 해 보세요.', style: px(11, color: Pal.ideText)),
+        ),
+      ] else ...[
+        Text('1. 무엇을 만들까요?', style: px(11, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 4),
+        _grid([
+          for (final k in teamKinds)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => kind = k.id),
+              child: _card(
+                edge: k.id == kind ? Pal.yellow : Pal.blue,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text((k.id == kind ? '● ' : '○ ') + k.title, style: px(11, color: Pal.ideText, bold: true)),
+                    Text(
+                      '${k.blurb} ${k.days}일 · 목표 ${k.target} · 보상 최대 ${(k.reward * 1.5).round()}코인',
+                      style: px(9, color: Pal.ideDim),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ]),
+        Text('2. 내 역할', style: px(11, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final r in Role.values)
+              _btn(
+                (r == me ? '● ' : '') + roleNames[r]!,
+                () => setState(() => me = r),
+                color: r == me ? Pal.yellow : Pal.blue,
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('3. 함께할 동기 (최대 3명, 눌러서 역할 바꾸기)', style: px(11, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 4),
+        _grid([
+          for (final x in pool)
+            _card(
+              edge: pick.containsKey(x.id) ? Pal.green : Pal.ideDim,
+              child: Row(
+                children: [
+                  PersonFace(x, size: 28),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${x.name} · ${traitNames[x.trait]}', style: px(11, color: Pal.ideText, bold: true)),
+                        Text(traitHints[x.trait]!, style: px(9, color: Pal.ideDim)),
+                        Text(
+                          Role.values.map((r) => '${roleNames[r]}${x.skill[r]}').join(' '),
+                          style: mono(9, color: Pal.yellow),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (pick.containsKey(x.id)) ...[
+                    _btn(
+                      roleNames[pick[x.id]]!,
+                      () => setState(() => pick[x.id] = Role.values[(pick[x.id]!.index + 1) % 4]),
+                    ),
+                    const SizedBox(width: 4),
+                    _btn('빼기', () => setState(() => pick.remove(x.id)), color: Pal.red),
+                  ] else
+                    _btn(
+                      '부르기',
+                      pick.length >= 3
+                          ? null
+                          : () => setState(() {
+                              // 그 사람이 가장 잘하는 역할부터 준다.
+                              final best = Role.values.toList()
+                                ..sort((a, b) => (x.skill[b] ?? 0).compareTo(x.skill[a] ?? 0));
+                              pick[x.id] = best.first;
+                            }),
+                    ),
+                ],
+              ),
+            ),
+        ]),
+        if (!roles.contains(Role.dev)) Text('개발을 맡은 사람이 없으면 진행이 많이 느려요.', style: px(10, color: Pal.coral)),
+        if (!roles.contains(Role.test)) Text('테스트를 맡은 사람이 없으면 완성도가 떨어져요.', style: px(10, color: Pal.coral)),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _btn(
+            '팀 꾸리고 시작하기',
+            pick.isEmpty
+                ? null
+                : () {
+                    startTeam(p, kind, me, Map.of(pick));
+                    widget.hooks.sfx('ok');
+                    widget.hooks.notify('${teamKindOf(kind).title} 시작! ${teamKindOf(kind).days}일 뒤 발표');
+                    widget.hooks.save();
+                    setState(pick.clear);
+                  },
+            color: Pal.yellow,
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _running(TeamProject t) {
+    final k = teamKindOf(t.kind);
+    final left = teamDaysLeft(p);
+    return [
+      _head(k.title, left <= 0 ? '내일 아침 발표해요!' : '발표까지 $left일 · 학교에서 팀 회의를 하면 다 같이 힘이 나요.'),
+      Row(
+        children: [
+          Text('진행 ', style: px(10, color: Pal.ideDim)),
+          Expanded(
+            child: Container(
+              height: 10,
+              color: const Color(0xff161c2c),
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: (t.points / k.target).clamp(0.0, 1.0),
+                child: Container(color: Pal.green),
+              ),
+            ),
+          ),
+          Text(' ${t.points}/${k.target}  완성도 ${t.quality}  예상 ${gradeOf(t)}', style: mono(10, color: Pal.yellow)),
+        ],
+      ),
+      const SizedBox(height: 6),
+      _grid([
+        _card(
+          edge: Pal.yellow,
+          child: Text('나 · ${roleNames[roleOf(t.myRole)]}', style: px(11, color: Pal.ideText, bold: true)),
+        ),
+        for (final e in t.members.entries)
+          _card(
+            edge: Pal.blue,
+            child: Row(
+              children: [
+                PersonFace(personById(e.key), size: 24),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${personById(e.key).name} · ${roleNames[roleOf(e.value)]} · ${traitNames[personById(e.key).trait]}',
+                    style: px(11, color: Pal.ideText),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ]),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: _btn('1시간 팀 작업하기 (컨디션 -7)', () {
+          if (!widget.hooks.work(60, 7)) return;
+          final pts = teamWorkHour(p);
+          widget.hooks.sfx('ok');
+          widget.hooks.notify('팀 작업 +$pts');
+          widget.hooks.save();
+          setState(() {});
+        }, color: Pal.yellow),
+      ),
+      const SizedBox(height: 6),
+      Text('진행 기록', style: px(11, color: Pal.ideText, bold: true)),
+      for (final n in t.notes) Text('· $n', style: px(10, color: Pal.ideDim, height: 1.5)),
+    ];
   }
 }

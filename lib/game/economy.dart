@@ -6,6 +6,7 @@ import '../model/progress.dart';
 import 'career_path.dart';
 import 'decor.dart';
 import 'my_app_sim.dart';
+import 'people.dart';
 
 /// 상점 칸.
 enum ShopCat { decor, gear, cat, room }
@@ -208,6 +209,13 @@ final achievementList = <Achievement>[
   Achievement('ending1', '한 해를 살아 냄', '첫 엔딩 보기', 30, (p) => p.endings.isNotEmpty),
   Achievement('hackathon', '해커톤 대상', '여름 해커톤에서 대상 받기', 30, (p) => p.flags.contains('hackathon_win')),
   Achievement('allnight', '첫 밤샘', '처음으로 밤새기', 5, (p) => p.allNighters >= 1),
+  Achievement('friend1', '첫 동기', '학교에서 동기 만나기', 5, (p) => metPeers(p).isNotEmpty),
+  Achievement('bond60', '단짝', '누군가와 친한 정도 60 넘기기', 15, (p) => people.any((x) => bondOf(p, x.id) >= 60)),
+  Achievement('story8', '이야기 수집가', '사람들과의 이야기 8개 보기', 25, (p) => p.stories.length >= 8),
+  Achievement('team1', '첫 팀플', '팀 프로젝트 끝내기', 10, (p) => p.teamResults.isNotEmpty),
+  Achievement('teamA', '최고의 팀', '팀 프로젝트에서 A 받기', 25, (p) => p.teamResults.any((r) => r.endsWith(':A'))),
+  Achievement('cafe5', '카페 단골', '카페에서 다섯 번 시간 보내기', 10, (p) => (p.counts['cafe'] ?? 0) >= 5),
+  Achievement('office1', '첫 출근', '회사에서 인턴 근무하기', 10, (p) => (p.counts['office'] ?? 0) >= 1),
 ];
 
 /// 새로 이룬 업적을 찾아 보상을 주고 돌려준다.

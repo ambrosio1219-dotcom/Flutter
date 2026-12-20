@@ -18,16 +18,18 @@ import 'career_path.dart';
 import 'economy.dart';
 import 'life.dart';
 import 'my_app_sim.dart';
+import 'people.dart';
 import '../ui/learn_views.dart';
 import '../ui/notebook.dart';
 import 'decor.dart';
 import '../ui/pixel.dart';
+import '../ui/faces.dart';
 import 'assets.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
 import 'world.dart';
 
-enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending }
+enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place }
 
 class TimedActivity {
   TimedActivity(this.seconds, this.done);
@@ -76,6 +78,13 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 한 해 끝의 엔딩.
   Ending? ending;
+
+  /// 지금 나가 있는 장소와 방금 한 일의 결과.
+  String? place;
+  String? placeResult;
+
+  /// 방으로 돌아오면 보여 줄 이야기 카드들 (친해져서 열린 이야기, 팀 발표).
+  final List<LifeEvent> eventQueue = [];
 
   /// 오늘 하루가 끝나는 시각. 밤새면 새벽 3시까지.
   int get _dayEnd => p.allNightTonight ? 27 * 60 : DayClock.endMinute;
@@ -451,7 +460,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       case 'window':
         return [_MenuItem('비 구경하기 · 10분', _watchRain), _MenuItem('김 서린 유리에 낙서하기', _startDoodle)];
       case 'door':
-        return [_MenuItem('산책 다녀오기 · 40분', _walkOut)];
+        return [
+          _MenuItem('산책 다녀오기 · 40분', _walkOut),
+          for (final pl in places)
+            if (placeUnlocked(p, pl.id)) _MenuItem('${pl.name} 가기 · ${placeHours(pl)}', () => _goOut(pl.id)),
+        ];
       case 'plant':
         return [_MenuItem('물 주기', _water)];
       case 'cat':
@@ -731,7 +744,37 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() => panel = Panel.none);
     Sound.i.play('ok', volume: .4);
     _say('D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.');
-    if (appNews != null) _toast(appNews);
+    final teamNews = teamDay(p, Random(p.day * 977));
+    if (appNews != null) {
+      _toast(appNews);
+    } else if (teamNews != null) {
+      _toast(teamNews);
+    }
+    // 팀 프로젝트 발표 날이면 그것부터.
+    if (teamDue(p)) {
+      final t = p.team!;
+      final k = teamKindOf(t.kind);
+      setState(() {
+        event = LifeEvent(
+          'team_done',
+          '${k.title} 발표 날',
+          (p) =>
+              '드디어 발표 날이에요. 진행 ${t.points}/${k.target}, 완성도 ${t.quality}. 함께한 ${t.members.keys.map((id) => personById(id).name).join(', ')}도 긴장한 얼굴이에요.',
+          [
+            EventChoice('발표하러 가기', '결과에 따라 코인과 사이가 달라져요', (p, r) {
+              final (text, beats) = finishTeam(p);
+              _queueStories(beats);
+              return (text, 90);
+            }),
+          ],
+        );
+        eventResult = null;
+        panel = Panel.event;
+      });
+      _checkAch();
+      _save();
+      return;
+    }
     // 아침 사건 (달력 행사나 랜덤 사건)
     final ev = morningEvent(p, Random(p.day * 31 + p.pastEvents.length));
     if (ev != null) {
@@ -753,6 +796,210 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _checkAch();
     _save();
     setState(() => eventResult = text);
+  }
+
+  // ───────── 이야기 카드 ─────────
+
+  void _queueStories(List<StoryBeat> beats) {
+    if (beats.isEmpty) return;
+    for (final b in beats) {
+      final who = personById(b.person);
+      eventQueue.add(
+        LifeEvent('story:${b.key}', '${jo(who.name, '과', '와')}의 이야기 · ${b.title}', (_) => b.text, [
+          EventChoice('고마워', '', (p, r) => (b.gift, 0)),
+        ]),
+      );
+    }
+    final first = personById(beats.first.person);
+    _toast(
+      '${jo(first.name, '과', '와')} 「${bondLabel(p, first.id)}」${jo(bondLabel(p, first.id), '이', '가').substring(bondLabel(p, first.id).length)} 됐어요',
+    );
+    _checkAch();
+    _save();
+    _pumpEvents();
+  }
+
+  /// 방에 아무 창도 없을 때 기다리던 이야기 카드를 하나 띄운다.
+  void _pumpEvents() {
+    if (eventQueue.isEmpty || panel != Panel.none || !started) return;
+    final e = eventQueue.removeAt(0);
+    setState(() {
+      event = e;
+      eventResult = null;
+      panel = Panel.event;
+    });
+  }
+
+  // ───────── 집 밖으로 ─────────
+
+  void _goOut(String id) {
+    setState(() => menuFor = null);
+    final pl = placeById(id);
+    final now = clock.floor();
+    if (!placeOpenAt(pl, now)) {
+      _say('${pl.name}은(는) ${placeHours(pl)}에 열어요. 지금은 갈 수 없어요.');
+      return;
+    }
+    Sound.i.play('door');
+    world.pose = Pose.out;
+    fadeTarget = 1;
+    act = TimedActivity(1.6, () {
+      _spend(travelMinutes);
+      p.log('go', pl.name);
+      fadeTarget = 0;
+      fade = 0;
+      setState(() {
+        place = id;
+        placeResult = pl.blurb;
+        panel = Panel.place;
+      });
+      _save();
+    });
+  }
+
+  void _doPlace(PlaceAction a) {
+    final pl = placeById(place!);
+    final now = clock.floor();
+    if (a.when != null && !a.when!(p)) {
+      setState(() => placeResult = a.why?.call(p) ?? '지금은 할 수 없어요.');
+      return;
+    }
+    if (now + a.minutes + travelMinutes > _dayEnd) {
+      setState(() => placeResult = '그걸 하면 집에 너무 늦게 가요. 오늘은 여기까지.');
+      return;
+    }
+    if (now + a.minutes > pl.closes) {
+      setState(() => placeResult = '곧 문 닫을 시간이에요. ${DayClock.format(pl.closes)}에 닫아요.');
+      return;
+    }
+    final (text, beats) = a.apply(p, Random(p.day * 53 + now + a.id.length));
+    _spend(a.minutes);
+    Sound.i.play('ok', volume: .4);
+    setState(() => placeResult = text);
+    if (beats.isNotEmpty) {
+      for (final b in beats) {
+        eventQueue.add(
+          LifeEvent('story:${b.key}', '${jo(personById(b.person).name, '과', '와')}의 이야기 · ${b.title}', (_) => b.text, [
+            EventChoice('고마워', '', (p, r) => (b.gift, 0)),
+          ]),
+        );
+      }
+      _toast('${jo(personById(beats.first.person).name, '과', '와')} 더 친해졌어요. 집에 가면 이야기가 열려요');
+    }
+    _checkAch();
+    _save();
+  }
+
+  void _goHome() {
+    _spend(travelMinutes);
+    Sound.i.play('door', volume: .5);
+    world.pose = Pose.idle;
+    world.player = const Offset(268, 690);
+    world.facing = Facing.back;
+    world.cam.focus = null;
+    world.exitPov();
+    setState(() {
+      place = null;
+      placeResult = null;
+      panel = Panel.none;
+    });
+    _say('다녀왔습니다. 고양이가 마중 나왔어요.');
+    _save();
+    _pumpEvents();
+  }
+
+  Widget _placeView() {
+    final pl = placeById(place!);
+    final img = art!.places[pl.id];
+    final now = clock.floor();
+    final here = switch (pl.id) {
+      'school' => metPeers(p),
+      'cafe' => minjiAtCafe(p) ? [minji] : const <Person>[],
+      'office' => [minji],
+      _ => const <Person>[],
+    };
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          if (img != null)
+            Positioned.fill(
+              child: RawImage(image: img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
+            ),
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 10,
+            child: PixelBox(
+              fill: const Color(0xf0f6eedd),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(pl.name, style: px(15, bold: true)),
+                        Text(
+                          '${DayClock.format(now)} · 컨디션 ${p.condition} · 멘탈 ${p.mental} · ${p.money}코인',
+                          style: px(10, color: Pal.inkSoft),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final x in here) ...[const SizedBox(width: 3), PersonFace(x, size: 24)],
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 12,
+            child: PixelBox(
+              fill: Pal.paper,
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (placeResult != null) ...[
+                    Text(placeResult!, style: px(12, color: Pal.teal, height: 1.45)),
+                    const SizedBox(height: 8),
+                  ],
+                  for (final a in pl.actions)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Semantics(
+                        button: true,
+                        label: a.label,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _doPlace(a),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: (a.when?.call(p) ?? true) ? Pal.note : Pal.paperDark,
+                              border: Border.all(color: Pal.ink),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text('▶ ${a.label}', style: px(12, bold: true))),
+                                Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  PixelButton(label: '집으로 돌아가기 · $travelMinutes분', expand: true, fill: Pal.paperDark, onTap: _goHome),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _eventCard() {
@@ -806,11 +1053,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               PixelButton(
                 label: '좋아요',
                 expand: true,
-                onTap: () => setState(() {
-                  panel = Panel.none;
-                  event = null;
-                  eventResult = null;
-                }),
+                onTap: () {
+                  setState(() {
+                    panel = Panel.none;
+                    event = null;
+                    eventResult = null;
+                  });
+                  _pumpEvents();
+                },
               ),
             ],
           ],
@@ -842,6 +1092,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 '푼 문제 ${p.solved.length}개 · 끝낸 외주 ${p.jobsDone}개',
                 '번 돈 ${p.totalEarned}코인 · 내 앱 사용자 $users명',
                 '밤샘 ${p.allNighters}번 · 번아웃 ${p.burnouts}번',
+                '친한 사람 ${people.where((x) => bondOf(p, x.id) >= 35).length}명 · 팀 프로젝트 ${p.teamResults.length}번',
                 '모은 엔딩 ${p.endings.length}개',
               ].join('\n'),
               style: px(11, color: Pal.paperDark, height: 1.6),
@@ -1125,6 +1376,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     } else if (p.condition < 35) {
       _say('좀 피곤해요. 커피나 고양이가 필요해.');
     }
+    _pumpEvents();
   }
 
   // ───────── 그리기 ─────────
@@ -1139,6 +1391,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           setState(() => menuFor = null);
         } else if (panel == Panel.problem || panel == Panel.concept) {
           setState(() => panel = Panel.desk);
+        } else if (panel == Panel.place) {
+          _goHome();
         } else if (panel != Panel.summary) {
           _closePanel();
         }
@@ -1267,6 +1521,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               ),
             ),
           if (panel == Panel.summary) _summary(),
+          if (panel == Panel.place && place != null) _placeView(),
           if (panel == Panel.event && event != null) _eventCard(),
           if (panel == Panel.ending && ending != null) _endingView(),
           if (panel == Panel.settings)
@@ -1637,6 +1892,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   MonitorHooks get _monitorHooks => MonitorHooks(
     progress: p,
+    story: _queueStories,
     clock: () => DayClock.format(clock.floor()),
     openProblem: (prob) {
       activeJob = null;

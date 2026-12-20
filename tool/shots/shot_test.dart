@@ -275,6 +275,14 @@ void main() {
     state.clock = 10 * 60.0;
     p.condition = 80;
     await wait(2);
+    // 선배와 친해져서 열린 이야기 카드가 있으면 닫는다.
+    while (find.text('▶ 고마워').evaluate().isNotEmpty) {
+      await shoot(tester, key, 'story_minji');
+      await tester.tap(find.text('▶ 고마워'));
+      await wait(.3);
+      await tester.tap(find.text('좋아요'));
+      await wait(.4);
+    }
     await room(const Offset(222, 250));
     await wait(4);
     await tester.tap(find.textContaining('기타 치기'));

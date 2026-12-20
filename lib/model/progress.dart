@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:ui' show Offset;
 
 import 'my_app.dart';
+import 'team.dart';
 
 /// 능력치 네 가지.
 enum Stat { front, back, algo, team }
@@ -123,6 +124,28 @@ class Progress {
   bool get burnedOut => mental <= 15;
 
   void changeMental(int d) => mental = (mental + d).clamp(0, 100);
+
+  // ───── 3단계: 사람과 바깥 ─────
+
+  /// 만난 사람과 친한 정도 (사람 id → 0~100). 키가 있으면 만난 사이.
+  final Map<String, int> bonds = {};
+
+  /// 사람마다 마지막으로 이야기 나눈 날 (하루 한 번만 더 친해진다).
+  final Map<String, int> talkedDay = {};
+
+  /// 본 이야기 ('junho:2' 처럼 '사람:단계').
+  final Set<String> stories = {};
+
+  /// 진행 중인 팀 프로젝트.
+  TeamProject? team;
+
+  /// 끝낸 팀 프로젝트 ('종류:등급').
+  final List<String> teamResults = [];
+
+  /// 장소에서 한 일 횟수 (예: 'lecture', 'office', 'cafe').
+  final Map<String, int> counts = {};
+
+  void count(String k, [int by = 1]) => counts[k] = (counts[k] ?? 0) + by;
 
   /// 내가 만든 앱들. 마지막이 지금 손대는 앱.
   final List<MyApp> apps = [];
@@ -259,6 +282,12 @@ class Progress {
     'endings': endings,
     'pastEvents': pastEvents,
     'apps': [for (final a in apps) a.toJson()],
+    'bonds': bonds,
+    'talked': talkedDay,
+    'stories': stories.toList(),
+    if (team != null) 'team': team!.toJson(),
+    'teamResults': teamResults,
+    'counts': counts,
     'jobsDay': jobsDay,
     'jobsFinished': jobsFinished.toList(),
   };
@@ -345,6 +374,17 @@ class Progress {
         if (m != null) p.apps.add(m);
       }
     }
+    Map<String, int> intMap(Object? o) => {
+      if (o is Map)
+        for (final e in o.entries)
+          if (e.value is num) '${e.key}': (e.value as num).toInt(),
+    };
+    p.bonds.addAll(intMap(j['bonds']).map((k, v) => MapEntry(k, v.clamp(0, 100))));
+    p.talkedDay.addAll(intMap(j['talked']));
+    p.stories.addAll(((j['stories'] as List?) ?? const []).whereType<String>());
+    p.team = TeamProject.fromJson(j['team']);
+    p.teamResults.addAll(((j['teamResults'] as List?) ?? const []).whereType<String>());
+    p.counts.addAll(intMap(j['counts']));
     p.jobsFinished.addAll(((j['jobsFinished'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     return p;
   }

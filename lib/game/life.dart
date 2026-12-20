@@ -4,6 +4,7 @@ import '../model/progress.dart';
 import 'career_path.dart';
 import 'economy.dart';
 import 'my_app_sim.dart';
+import 'people.dart';
 
 // ───────────────── 인생 달력 ─────────────────
 
@@ -453,6 +454,22 @@ Ending endingFor(Progress p) {
       '한 해 동안 정말 많이 달렸다. 몸도 마음도 바닥이 나서 잠시 쉬어 가기로 했다.\n고양이와 빗소리만 있는 겨울. 쉬는 것도 실력이라던 선배 말이 이제야 들린다.',
     );
   }
+  // 사람과 쌓은 이야기가 길을 바꾸기도 한다.
+  final close = peers.where((x) => bondOf(p, x.id) >= 60).length;
+  if (path == DevPath.startup && close >= 2 && p.teamResults.length >= 2) {
+    return const Ending(
+      'friends_company',
+      '동기들과 차린 회사',
+      '팀플을 함께하던 동기들과 진짜 회사를 차렸다.\n서버는 준호, 화면은 서연, 아이디어는 태민, 테스트는 하나. 각자 잘하는 걸 하니 하루가 빠르다.',
+    );
+  }
+  if (f.contains('minji_promise') && path != DevPath.none && path != DevPath.startup && careerIndex(p) >= 2) {
+    return const Ending(
+      'minji_team',
+      '선배의 팀으로',
+      '민지 선배가 꾸린 새 팀에 첫 번째 팀원으로 들어갔다.\n"그때 카페에서 한 약속, 기억하지?" 선배가 웃으며 내 자리에 고양이 스티커를 붙여 줬다.',
+    );
+  }
   switch (path) {
     case DevPath.startup:
       if (users >= 1500) {
@@ -513,6 +530,13 @@ Ending endingFor(Progress p) {
       }
     case DevPath.none:
       break;
+  }
+  if (path == DevPath.none && close >= 3) {
+    return const Ending(
+      'good_people',
+      '좋은 사람들',
+      '진로는 아직 모르겠다. 그래도 곁에 좋은 사람들이 생겼다.\n동기들과 떡볶이를 먹으며 내년 이야기를 한다. 어디로 가든 혼자는 아니다.',
+    );
   }
   if (path == DevPath.none) {
     return const Ending('wander', '아직 길을 찾는 중', '진로는 정하지 못했지만, 매일 조금씩 코드를 만졌다.\n급할 것 없다. 내년의 나는 조금 더 알고 있을 테니까.');

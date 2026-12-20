@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../game/people.dart' show jo;
 import '../model/progress.dart';
 
 /// 게임 속 "하루 일기". 실제 AI 없이, 오늘 남긴 기록을 세어 미리 써 둔 문장들로 엮는다.
@@ -55,6 +56,20 @@ String writeDiary(Progress p, {int? day}) {
     final g = int.tryParse(parts.first) ?? 0;
     lines.add(g > 0 ? '아침에 보니 내 앱 사용자가 $g명 늘어 있었다.' : '내 앱 사용자가 줄었다. 리뷰를 읽어 봐야겠다.');
   }
+  if (c('go') > 0) lines.add('${what['go']!.toSet().join(', ')}에 다녀왔다. 우산을 쓰고 나가니 세상이 넓었다.');
+  if (c('lecture') > 0) {
+    lines.add('${what['lecture']!.last} 수업을 들었다. ${one(['졸 뻔했다.', '필기를 꼼꼼히 했다.', '교수님 농담에 웃었다.'])}');
+  }
+  if (c('meet') > 0) lines.add('학교에서 ${jo(what['meet']!.join(', '), '을', '를')} 처음 만났다. 좋은 동기가 될 것 같다.');
+  if (c('talk') > 0) {
+    final who = jo(what['talk']!.toSet().join(', '), '과', '와');
+    lines.add('$who 이야기를 나눴다. ${one(['사람이랑 이야기하는 게 좋다.', '조금 더 가까워진 것 같다.'])}');
+  }
+  if (c('teamstart') > 0) lines.add('"${what['teamstart']!.last}" 팀을 꾸렸다. 잘해 보자!');
+  if (c('teamwork') > 0) lines.add('팀 프로젝트 작업을 ${c('teamwork')}시간 했다.');
+  if (c('teamdone') > 0) lines.add('팀 프로젝트 발표가 끝났다. 결과는 ${what['teamdone']!.last.split(' ').last}.');
+  if (c('cafe') > 0) lines.add(one(['카페 창가 자리에서 빗소리를 들었다.', '카페 라테가 맛있었다.']));
+  if (c('office') > 0) lines.add(one(['선배네 회사에 다녀왔다. 진짜 개발자들 틈에 있으니 떨렸다.', '회사 커피는 공짜였다. 어른이 된 기분.']));
   if (c('buy') > 0) lines.add('${what['buy']!.join(', ')}을(를) 샀다. 방이 조금 더 내 방 같아졌다.');
   final rest = <String>[
     if (c('coffee') > 0) '커피를 내렸고',
