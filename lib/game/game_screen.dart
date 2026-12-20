@@ -67,6 +67,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 지금 풀고 있는 외주 의뢰.
   Job? activeJob;
 
+  /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
+  bool rotateHintShown = false;
+
   /// 잠깐 떠오르는 업적 알림.
   String? toast;
   double toastLeft = 0;
@@ -402,6 +405,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     switch (id) {
       case 'desk':
         setState(() => panel = Panel.desk);
+        final view = MediaQuery.sizeOf(context);
+        if (!rotateHintShown && view.height > view.width) {
+          rotateHintShown = true;
+          _toast('폰을 옆으로 눕히면 모니터가 똑바로 보여요');
+        }
         Sound.i.play('page', volume: .4);
       case 'shelf':
         setState(() => panel = Panel.notebook);
@@ -978,15 +986,22 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       },
       child: Container(
         color: const Color(0xff1c1826),
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(
-              width: RoomLayout.width,
-              height: RoomLayout.height,
-              child: art == null ? _loading() : _stage(),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(
+                  width: RoomLayout.width,
+                  height: RoomLayout.height,
+                  child: art == null ? _loading() : _stage(),
+                ),
+              ),
             ),
-          ),
+            // 모니터는 방 화면 밖에서, 실제 모니터처럼 가로로 길게 띄운다.
+            if (art != null && _inMonitor) _monitor(),
+          ],
         ),
       ),
     );
@@ -1067,8 +1082,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (world.decorating) ..._decorBar(),
           if (world.doodling) ..._doodleBar(),
           if (started && panel == Panel.none && !world.doodling) _backButton(),
-          if (_inMonitor) _monitor(),
-          if (toast != null) _toastView(),
+          if (toast != null && !_inMonitor) _toastView(),
           if (panel == Panel.notebook)
             Positioned(
               left: 10,
@@ -1521,6 +1535,21 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       default:
         break;
     }
+    final monitor = MonitorView(
+      hooks: _monitorHooks,
+      app: monitorApp,
+      onApp: (a) => setState(() => monitorApp = a),
+      overlay: overlay,
+      overlayPath: path,
+      onOverlayBack: () {
+        Sound.i.play('tap', volume: .4);
+        setState(() {
+          panel = Panel.desk;
+          activeJob = null;
+          monitorApp ??= 'learn';
+        });
+      },
+    );
     return Positioned.fill(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
@@ -1528,26 +1557,78 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         curve: Curves.easeOutCubic,
         builder: (context, t, child) => Opacity(
           opacity: (t * 1.6).clamp(0, 1),
-          child: Transform.scale(scale: .55 + .45 * t, alignment: const Alignment(0, -.37), child: child),
+          child: Transform.scale(scale: .85 + .15 * t, child: child),
         ),
-        child: MonitorView(
-          hooks: _monitorHooks,
-          app: monitorApp,
-          onApp: (a) => setState(() => monitorApp = a),
-          overlay: overlay,
-          overlayPath: path,
-          onOverlayBack: () {
-            Sound.i.play('tap', volume: .4);
-            setState(() {
-              panel = Panel.desk;
-              activeJob = null;
-              monitorApp ??= 'learn';
-            });
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // 폰을 세로로 들고 있으면 모니터를 옆으로 눕혀 꽉 차게 보여 준다 (폰을 눕히면 바로 보인다).
+            final portrait = box.maxHeight > box.maxWidth;
+            Widget desk = FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: MonitorView.size.width + 40,
+                height: MonitorView.size.height + 34,
+                child: Stack(
+                  children: [
+                    // 모니터 받침과 책상 끝
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 12,
+                      child: ColoredBox(color: Color(0xff8a5e47)),
+                    ),
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 12,
+                      height: 3,
+                      child: ColoredBox(color: Color(0xffa57455)),
+                    ),
+                    Positioned(
+                      left: MonitorView.size.width / 2 + 20 - 30,
+                      bottom: 15,
+                      width: 60,
+                      height: 22,
+                      child: const ColoredBox(color: Color(0xff1f2029)),
+                    ),
+                    Positioned(
+                      left: 20,
+                      top: 0,
+                      width: MonitorView.size.width,
+                      height: MonitorView.size.height,
+                      child: monitor,
+                    ),
+                    if (toast != null)
+                      Positioned(left: 200, right: 200, top: MonitorView.size.height - 76, child: _toastCard()),
+                  ],
+                ),
+              ),
+            );
+            if (portrait) desk = RotatedBox(quarterTurns: 1, child: desk);
+            return ColoredBox(
+              color: const Color(0xee15121b),
+              child: Center(child: desk),
+            );
           },
         ),
       ),
     );
   }
+
+  Widget _toastCard() => IgnorePointer(
+    child: ValueListenableBuilder(
+      valueListenable: frame,
+      builder: (context, _, _) => Opacity(
+        opacity: toastLeft.clamp(0, .4) / .4,
+        child: PixelBox(
+          fill: const Color(0xfffbe7a1),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(toast ?? '', textAlign: TextAlign.center, style: px(12, bold: true)),
+        ),
+      ),
+    ),
+  );
 
   Widget _summary() {
     final gained = p.todayStats.entries

@@ -80,13 +80,20 @@ class MonitorView extends StatelessWidget {
   final String overlayPath;
   final VoidCallback? onOverlayBack;
 
-  static const screen = EdgeInsets.fromLTRB(12, 22, 12, 44);
+  /// 모니터 한 대의 크기 (가로로 긴 16:9). 폰을 세로로 들면 옆으로 눕혀 보여 준다.
+  static const Size size = Size(720, 405);
+  static const screen = EdgeInsets.fromLTRB(16, 16, 16, 28);
 
   @override
   Widget build(BuildContext context) {
     final Widget content;
     if (overlay != null) {
-      content = IdeWindow(path: overlayPath, closeLabel: '뒤로', onClose: onOverlayBack ?? () {}, child: overlay!);
+      content = IdeWindow(
+        path: overlayPath,
+        closeLabel: '뒤로',
+        onClose: onOverlayBack ?? () {},
+        child: _Readable(child: overlay!),
+      );
     } else if (app == null) {
       content = _Desktop(hooks: hooks, onApp: onApp);
     } else {
@@ -127,17 +134,19 @@ class MonitorView extends StatelessWidget {
     final p = hooks.progress;
     switch (id) {
       case 'learn':
-        return DeskHub(progress: p, onProblem: hooks.openProblem, onSide: hooks.sideProject);
+        return _Readable(
+          child: DeskHub(progress: p, onProblem: hooks.openProblem, onSide: hooks.sideProject),
+        );
       case 'jobs':
         return _JobsApp(hooks: hooks);
       case 'chat':
         return _ChatApp(hooks: hooks);
       case 'review':
-        return _ReviewApp(hooks: hooks);
+        return _Readable(width: 640, child: _ReviewApp(hooks: hooks));
       case 'interview':
-        return _InterviewApp(hooks: hooks);
+        return _Readable(child: _InterviewApp(hooks: hooks));
       case 'diary':
-        return _DiaryApp(hooks: hooks);
+        return _Readable(child: _DiaryApp(hooks: hooks));
       case 'shop':
         return _ShopApp(hooks: hooks);
       case 'awards':
@@ -163,12 +172,12 @@ class _Bezel extends CustomPainter {
     final scr = MonitorView.screen.deflateRect(Offset.zero & s);
     c.drawRect(scr.inflate(2), Paint()..color = const Color(0xff0c0d12));
     // 웹캠
-    c.drawRect(Rect.fromLTWH(w / 2 - 2, 9, 4, 4), Paint()..color = const Color(0xff0c0d12));
-    c.drawRect(Rect.fromLTWH(w / 2 - 1, 10, 1, 1), Paint()..color = const Color(0xff4f6a9a));
+    c.drawRect(Rect.fromLTWH(w / 2 - 2, 6, 4, 4), Paint()..color = const Color(0xff0c0d12));
+    c.drawRect(Rect.fromLTWH(w / 2 - 1, 7, 1, 1), Paint()..color = const Color(0xff4f6a9a));
     // 아래 턱: 글자와 전원 불빛
-    c.drawRect(Rect.fromLTWH(w / 2 - 22, h - 26, 44, 2), Paint()..color = const Color(0xff3a3c4a));
-    c.drawRect(Rect.fromLTWH(w - 26, h - 26, 3, 3), Paint()..color = const Color(0xff7dd3a8));
-    c.drawRect(Rect.fromLTWH(w - 27, h - 27, 5, 5), Paint()..color = const Color(0x307dd3a8));
+    c.drawRect(Rect.fromLTWH(w / 2 - 22, h - 15, 44, 2), Paint()..color = const Color(0xff3a3c4a));
+    c.drawRect(Rect.fromLTWH(w - 26, h - 16, 3, 3), Paint()..color = const Color(0xff7dd3a8));
+    c.drawRect(Rect.fromLTWH(w - 27, h - 17, 5, 5), Paint()..color = const Color(0x307dd3a8));
   }
 
   @override
@@ -293,10 +302,10 @@ class _Desktop extends StatelessWidget {
         const SizedBox(height: 10),
         Expanded(
           child: GridView.count(
-            crossAxisCount: 3,
-            mainAxisSpacing: 8,
+            crossAxisCount: 5,
+            mainAxisSpacing: 6,
             crossAxisSpacing: 4,
-            childAspectRatio: .82,
+            childAspectRatio: 1.08,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             children: [
               for (final (id, name) in monitorApps)
@@ -558,6 +567,34 @@ Widget _head(String title, [String? sub]) => Padding(
   ),
 );
 
+/// 넓은 모니터에서는 카드를 두 줄로 늘어놓는다.
+Widget _grid(List<Widget> children) => LayoutBuilder(
+  builder: (context, box) {
+    if (box.maxWidth < 460) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    final w = (box.maxWidth - 8) / 2;
+    return Wrap(
+      spacing: 8,
+      children: [for (final c in children) SizedBox(width: w, child: c)],
+    );
+  },
+);
+
+/// 글이 많은 화면은 너무 넓게 퍼지지 않게 가운데에 모은다.
+class _Readable extends StatelessWidget {
+  const _Readable({required this.child, this.width = 580});
+  final Widget child;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: child,
+    ),
+  );
+}
+
 Widget _card({required Widget child, Color edge = Pal.green}) => Container(
   margin: const EdgeInsets.only(bottom: 6),
   padding: const EdgeInsets.all(8),
@@ -600,35 +637,37 @@ class _JobsApp extends StatelessWidget {
         _head('오늘의 외주 의뢰', '의뢰마다 문제 하나. 풀면 바로 코인을 받아요. 내일 새 의뢰가 와요.'),
         if (bonus > 1) Text('장비 덕분에 보상 +${((bonus - 1) * 100).round()}%', style: px(10, color: Pal.yellow)),
         const SizedBox(height: 4),
-        for (final j in jobs)
-          _card(
-            edge: p.jobsFinished.contains(j.seed) ? Pal.ideDim : [Pal.green, Pal.yellow, Pal.coral][j.level - 1],
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(j.client, style: px(10, color: Pal.ideDim)),
-                      Text(j.title, style: px(12, color: Pal.ideText, bold: true)),
-                      Text('${trunkInfo(j.trunk).title} · 난이도 ${_stars(j.level)}', style: px(10, color: Pal.ideDim)),
-                    ],
+        _grid([
+          for (final j in jobs)
+            _card(
+              edge: p.jobsFinished.contains(j.seed) ? Pal.ideDim : [Pal.green, Pal.yellow, Pal.coral][j.level - 1],
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(j.client, style: px(10, color: Pal.ideDim)),
+                        Text(j.title, style: px(12, color: Pal.ideText, bold: true)),
+                        Text('${trunkInfo(j.trunk).title} · 난이도 ${_stars(j.level)}', style: px(10, color: Pal.ideDim)),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                p.jobsFinished.contains(j.seed)
-                    ? Text('끝냄', style: px(11, color: Pal.ideDim))
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('${jobPay(p, j)}코인', style: mono(11, color: Pal.yellow)),
-                          const SizedBox(height: 4),
-                          _btn('맡기', () => hooks.openJob(j)),
-                        ],
-                      ),
-              ],
+                  const SizedBox(width: 6),
+                  p.jobsFinished.contains(j.seed)
+                      ? Text('끝냄', style: px(11, color: Pal.ideDim))
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('${jobPay(p, j)}코인', style: mono(11, color: Pal.yellow)),
+                            const SizedBox(height: 4),
+                            _btn('맡기', () => hooks.openJob(j)),
+                          ],
+                        ),
+                ],
+              ),
             ),
-          ),
+        ]),
         const SizedBox(height: 4),
         Text('문제는 출제 프로그램이 숫자와 이름을 바꿔 매번 새로 만들어요.', style: px(9, color: Pal.ideDim)),
       ],
@@ -788,7 +827,7 @@ class _ChatAppState extends State<_ChatApp> {
       alignment: me ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
-        constraints: const BoxConstraints(maxWidth: 230),
+        constraints: const BoxConstraints(maxWidth: 400),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         color: me ? const Color(0xff2d5a4f) : const Color(0xfff6eedd),
         child: Text(text, style: px(11, color: me ? Pal.ideText : Pal.ink)),
@@ -835,38 +874,40 @@ class _ReviewAppState extends State<_ReviewApp> {
         padding: const EdgeInsets.all(10),
         children: [
           _head('리뷰 요청', '팀원이 올린 코드에서 문제 있는 줄을 눌러 짚어요. 리뷰 봇이 채점해 줘요.'),
-          for (final x in pullRequests)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() {
-                pr = x;
-                flags.clear();
-                result = null;
-              }),
-              child: _card(
-                edge: _best(x) >= 90 ? Pal.green : (_best(x) >= 0 ? Pal.yellow : Pal.blue),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '#${pullRequests.indexOf(x) + 1} ${x.title}',
-                            style: px(12, color: Pal.ideText, bold: true),
-                          ),
-                          Text('${x.author} · ${x.lang} · ${x.lines.length}줄', style: px(10, color: Pal.ideDim)),
-                        ],
+          _grid([
+            for (final x in pullRequests)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  pr = x;
+                  flags.clear();
+                  result = null;
+                }),
+                child: _card(
+                  edge: _best(x) >= 90 ? Pal.green : (_best(x) >= 0 ? Pal.yellow : Pal.blue),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '#${pullRequests.indexOf(x) + 1} ${x.title}',
+                              style: px(12, color: Pal.ideText, bold: true),
+                            ),
+                            Text('${x.author} · ${x.lang} · ${x.lines.length}줄', style: px(10, color: Pal.ideDim)),
+                          ],
+                        ),
                       ),
-                    ),
-                    Text(
-                      _best(x) >= 0 ? '${_best(x)}점' : '새 요청',
-                      style: mono(10, color: _best(x) >= 0 ? Pal.yellow : Pal.blue),
-                    ),
-                  ],
+                      Text(
+                        _best(x) >= 0 ? '${_best(x)}점' : '새 요청',
+                        style: mono(10, color: _best(x) >= 0 ? Pal.yellow : Pal.blue),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+          ]),
         ],
       );
     }
@@ -1219,7 +1260,7 @@ class _ShopAppState extends State<_ShopApp> {
             padding: const EdgeInsets.all(8),
             children: [
               if (cat == ShopCat.room) Text('지금 방: ${roomNames[p.roomLevel]}', style: px(11, color: Pal.ideText)),
-              for (final it in items) _row(p, it),
+              _grid([for (final it in items) _row(p, it)]),
               const SizedBox(height: 4),
               Text('문제를 처음 풀면 3코인, 외주는 8~25코인, 리뷰와 면접도 코인을 줘요.', style: px(9, color: Pal.ideDim)),
             ],
@@ -1365,31 +1406,33 @@ class _AwardsApp extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       children: [
         _head('업적 $done / ${achievementList.length}', '이루면 코인과 칭호를 받아요.'),
-        for (final a in achievementList)
-          _card(
-            edge: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim,
-            child: Row(
-              children: [
-                Text(
-                  p.achievements.contains(a.id) ? '★ ' : '☆ ',
-                  style: px(14, color: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        a.title,
-                        style: px(12, color: p.achievements.contains(a.id) ? Pal.ideText : Pal.ideDim, bold: true),
-                      ),
-                      Text(a.desc, style: px(10, color: Pal.ideDim)),
-                    ],
+        _grid([
+          for (final a in achievementList)
+            _card(
+              edge: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim,
+              child: Row(
+                children: [
+                  Text(
+                    p.achievements.contains(a.id) ? '★ ' : '☆ ',
+                    style: px(14, color: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim),
                   ),
-                ),
-                Text('+${a.reward}', style: mono(10, color: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim)),
-              ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.title,
+                          style: px(12, color: p.achievements.contains(a.id) ? Pal.ideText : Pal.ideDim, bold: true),
+                        ),
+                        Text(a.desc, style: px(10, color: Pal.ideDim)),
+                      ],
+                    ),
+                  ),
+                  Text('+${a.reward}', style: mono(10, color: p.achievements.contains(a.id) ? Pal.yellow : Pal.ideDim)),
+                ],
+              ),
             ),
-          ),
+        ]),
       ],
     );
   }

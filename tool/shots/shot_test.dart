@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
+import 'package:dev_life/ui/ide.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> loadFonts() async {
@@ -65,6 +66,19 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await shoot(tester, key, 'title');
     final state = tester.state<GameScreenState>(find.byType(GameScreen));
+    // 모니터 화면은 높이가 낮아 목록이 길면 아래로 넘겨야 보인다.
+    Future<void> tapText(String text) async {
+      final f = find.text(text);
+      if (f.evaluate().isEmpty) {
+        final list = find.descendant(of: find.byType(IdeWindow), matching: find.byType(Scrollable)).first;
+        await tester.scrollUntilVisible(f, 80, scrollable: list);
+        await tester.pump();
+      }
+      await tester.ensureVisible(f.first);
+      await tester.pump();
+      await tester.tap(f.first, warnIfMissed: false);
+    }
+
     Future<void> wait(double sec) async {
       for (var i = 0; i < sec * 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -148,17 +162,21 @@ void main() {
     await shoot(tester, key, 'zoom_desk');
     await wait(1.8);
     await shoot(tester, key, 'desk');
+    // 모니터 화면은 폰을 눕힌 모습(가로)으로 찍는다.
+    tester.view.physicalSize = const Size(1600, 900);
+    await wait(.5);
+    await shoot(tester, key, 'mon_landscape_desktop');
     await tester.tap(find.text('학습 나무'));
     await wait(.5);
     await shoot(tester, key, 'learn');
     await tester.tap(find.textContaining('마지막 점수').first);
     await wait(1);
-    await tester.tap(find.text('last = scores[3]'));
+    await tapText('last = scores[3]');
     await wait(.5);
-    await tester.tap(find.text('민지 선배에게 물어보기'));
+    await tapText('민지 선배에게 물어보기');
     await wait(.5);
     await shoot(tester, key, 'bug');
-    await tester.tap(find.text('last = scores[-1]'));
+    await tapText('last = scores[-1]');
     await wait(.5);
     await shoot(tester, key, 'bug_done');
     await tester.tap(find.text('[ 뒤로 ]'));
@@ -226,6 +244,7 @@ void main() {
     await app('업적', 'mon_awards');
     await shoot(tester, key, 'mon_desktop');
     state.closePanelForTest();
+    tester.view.physicalSize = const Size(720, 1440);
     await wait(2);
     await room(const Offset(222, 250));
     await wait(4);
