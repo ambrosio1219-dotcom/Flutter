@@ -758,8 +758,7 @@ class _ChatAppState extends State<_ChatApp> {
                       // 웹 화면 읽기 층에서 입력칸이 '사용 안 함'으로 잡히면 눌러도 키보드가 안 뜬다.
                       Semantics(
                         enabled: true,
-                        textField: true,
-                        label: '선배에게 하고 싶은 말',
+                        onTap: focus.requestFocus,
                         child: EditableText(
                           controller: ctrl,
                           focusNode: focus,
