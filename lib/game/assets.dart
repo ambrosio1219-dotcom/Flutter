@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// 그림 파일을 읽어 둔다.
@@ -53,6 +54,19 @@ class GameArt {
     _levels[lv] = (r, g, pv);
   }
 
+  static Future<ui.Image> _fromPixels(ui.Image src) async {
+    final data = await src.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      Uint8List.fromList(data!.buffer.asUint8List()),
+      src.width,
+      src.height,
+      ui.PixelFormat.rgba8888,
+      done.complete,
+    );
+    return done.future;
+  }
+
   static Future<ui.Image> _swap(ui.Image src, Map<int, int> map) async {
     final data = await src.toByteData(format: ui.ImageByteFormat.rawRgba);
     final px = Uint8List.fromList(data!.buffer.asUint8List());
@@ -75,7 +89,14 @@ class GameArt {
     Future<ui.Image> img(String path) async {
       final data = await b.load(path);
       final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-      return (await codec.getNextFrame()).image;
+      final decoded = (await codec.getNextFrame()).image;
+      if (!kIsWeb) return decoded;
+      // 웹(특히 아이폰 사파리)에서는 브라우저가 디코딩한 그림이 그래픽 메모리에 한 번
+      // 올라간 뒤 원본이 버려져서, 그리기 판이 바뀌거나 다시 만들어지면 그림이 사라진다.
+      // 픽셀을 꺼내 메모리에 둔 그림으로 바꿔 두면 언제든 다시 올릴 수 있다.
+      final raster = await _fromPixels(decoded);
+      decoded.dispose();
+      return raster;
     }
 
     final room = await img('assets/art/room.png');

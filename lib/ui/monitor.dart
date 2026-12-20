@@ -741,14 +741,31 @@ class _ChatAppState extends State<_ChatApp> {
           child: Row(
             children: [
               Expanded(
-                child: EditableText(
-                  controller: ctrl,
-                  focusNode: focus,
-                  style: px(12, color: Pal.ideText),
-                  cursorColor: Pal.green,
-                  backgroundCursorColor: Pal.ideDim,
-                  onSubmitted: _send,
-                  textInputAction: TextInputAction.send,
+                // 입력칸을 누르면 글자를 쓸 수 있게 (EditableText 는 스스로 포커스를 잡지 않는다)
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: focus.requestFocus,
+                  child: Stack(
+                    children: [
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: ctrl,
+                        builder: (context, v, _) => v.text.isEmpty
+                            ? IgnorePointer(
+                                child: Text('선배에게 하고 싶은 말', style: px(12, color: Pal.ideDim)),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      EditableText(
+                        controller: ctrl,
+                        focusNode: focus,
+                        style: px(12, color: Pal.ideText),
+                        cursorColor: Pal.green,
+                        backgroundCursorColor: Pal.ideDim,
+                        onSubmitted: _send,
+                        textInputAction: TextInputAction.send,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
