@@ -39,6 +39,9 @@ String writeDiary(Progress p, {int? day}) {
   if (c('interview') > 0) {
     lines.add('모의 면접을 봤다. 점수는 ${what['interview']!.last}점. ${one(['떨렸다.', '말이 꼬였지만 끝까지 했다.', '조금 자신감이 생겼다.'])}');
   }
+  if (c('exam') > 0) lines.add('시험을 봤다. 성적은 ${what['exam']!.last}. ${one(['끝났다는 게 제일 좋다.', '다음엔 더 잘할 수 있다.'])}');
+  if (c('event') > 0) lines.add('오늘의 일: ${what['event']!.join(', ')}.');
+  if (c('ending') > 0) lines.add('한 해가 끝났다. "${what['ending']!.last}". 돌아보니 많이 자랐다.');
   if (c('path') > 0) lines.add('${what['path']!.last}의 길을 걷기로 했다. 정하고 나니 마음이 가볍다.');
   if (c('appstart') > 0) lines.add('새 앱 "${what['appstart']!.last}"을(를) 기획했다. 두근거린다.');
   if (c('launch') > 0) {

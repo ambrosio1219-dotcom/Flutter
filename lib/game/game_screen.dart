@@ -16,6 +16,7 @@ import '../ai/diary.dart';
 import '../ui/monitor.dart';
 import 'career_path.dart';
 import 'economy.dart';
+import 'life.dart';
 import 'my_app_sim.dart';
 import '../ui/learn_views.dart';
 import '../ui/notebook.dart';
@@ -26,7 +27,7 @@ import 'layout.dart';
 import 'scene_painter.dart';
 import 'world.dart';
 
-enum Panel { none, desk, problem, concept, notebook, summary, settings }
+enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending }
 
 class TimedActivity {
   TimedActivity(this.seconds, this.done);
@@ -68,6 +69,16 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 지금 풀고 있는 외주 의뢰.
   Job? activeJob;
+
+  /// 아침 사건과 그 결과.
+  LifeEvent? event;
+  String? eventResult;
+
+  /// 한 해 끝의 엔딩.
+  Ending? ending;
+
+  /// 오늘 하루가 끝나는 시각. 밤새면 새벽 3시까지.
+  int get _dayEnd => p.allNightTonight ? 27 * 60 : DayClock.endMinute;
 
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
   bool rotateHintShown = false;
@@ -172,8 +183,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
         clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
-        if (clock >= DayClock.endMinute) {
-          clock = DayClock.endMinute - 1.0;
+        if (clock >= _dayEnd) {
+          clock = _dayEnd - 1.0;
           _endDay(slept: false);
         }
       }
@@ -235,7 +246,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   void _spend(int minutes) {
-    clock = min(DayClock.endMinute - 1.0, clock + minutes);
+    clock = min(_dayEnd - 1.0, clock + minutes);
     p.minute = clock.floor();
   }
 
@@ -474,6 +485,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       } else {
         _rest(12 + coffeeExtra(p));
         p.log('coffee');
+        p.changeMental(2);
         _say(_pick(const ['따뜻하다. 머리가 맑아졌어요. 영감 +1', '원두 향이 좋아요. 영감 +1', '한 모금. 아까 막힌 부분이 떠올라요. 영감 +1']));
       }
       _save();
@@ -487,6 +499,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     Sound.i.play('guitar', volume: .6);
     p.guitarCount++;
     p.log('guitar');
+    p.changeMental(8);
     _rest(10);
     _spend(30);
     _say('창밖 빗소리에 맞춰 코드를 짚어요. 영감 +1', seconds: 3.5);
@@ -507,6 +520,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _spend(90);
       _rest(25);
       p.log('nap');
+      p.changeMental(3);
       _say('푹 잤다. 개운해요. 컨디션 +25');
       _save();
     });
@@ -530,6 +544,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _spend(10);
       _rest(5);
       p.log('rain');
+      p.changeMental(4);
       _say(_pick(const ['빗방울이 유리에 줄을 그어요. 영감 +1', '건너편 창문에도 누가 코딩하고 있나 봐요. 영감 +1', '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1']));
     });
   }
@@ -552,6 +567,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _rest(4);
       p.doodles++;
       p.log('doodle');
+      p.changeMental(4);
       _checkAch();
       _say(_pick(const ['그림 너머로 비가 보여요. 영감 +1', '내일은 맑았으면. 영감 +1', '김이 걷히면 그림도 사라지겠죠. 영감 +1']));
     } else {
@@ -610,6 +626,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _spend(40);
       _rest(15);
       p.log('walk');
+      p.changeMental(8);
       final r = world.rnd.nextInt(3);
       if (r == 0) {
         p.earn(3);
@@ -639,6 +656,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     p.petCount++;
     p.changeCondition(6 + petExtra(p));
     if (!p.todayLog.contains('pet|')) p.log('pet');
+    p.changeMental(6);
     _checkAch();
     if (petInspiredToday < catInspirePerDay(p)) {
       petInspiredToday++;
@@ -681,6 +699,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   void _nextMorning() {
+    // 한 해의 마지막 밤이면 엔딩부터.
+    if (yearEndsTonight(p) && ending == null) {
+      final e = recordEnding(p);
+      _checkAch();
+      _save();
+      setState(() {
+        ending = e;
+        panel = Panel.ending;
+      });
+      Sound.i.play('ok', volume: .6);
+      return;
+    }
+    ending = null;
     p.diary[p.day] = writeDiary(p);
     if (p.diary.length > 30) p.diary.remove(p.diary.keys.reduce(min));
     p.newDay(slept: sleptTonight);
@@ -701,8 +732,126 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     Sound.i.play('ok', volume: .4);
     _say('D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.');
     if (appNews != null) _toast(appNews);
+    // 아침 사건 (달력 행사나 랜덤 사건)
+    final ev = morningEvent(p, Random(p.day * 31 + p.pastEvents.length));
+    if (ev != null) {
+      rememberEvent(p, ev.id);
+      setState(() {
+        event = ev;
+        eventResult = null;
+        panel = Panel.event;
+      });
+    }
     _checkAch();
     _save();
+  }
+
+  void _chooseEvent(EventChoice c) {
+    final (text, minutes) = c.apply(p, Random(p.day * 131 + p.pastEvents.length));
+    if (minutes > 0) _spend(minutes);
+    Sound.i.play('ok', volume: .5);
+    _checkAch();
+    _save();
+    setState(() => eventResult = text);
+  }
+
+  Widget _eventCard() {
+    final e = event!;
+    return Positioned(
+      left: 22,
+      right: 22,
+      top: 170,
+      child: PixelBox(
+        fill: Pal.paper,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${seasonOf(p.day)} · ${yearOf(p.day)}년 차 ${dayInYear(p.day)}일', style: px(10, color: Pal.inkSoft)),
+            Text(e.title, style: px(16, bold: true)),
+            const SizedBox(height: 4),
+            Text(e.body(p), style: px(12, height: 1.4)),
+            const SizedBox(height: 10),
+            if (eventResult == null)
+              for (final c in e.choices)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Semantics(
+                    button: true,
+                    label: c.label,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _chooseEvent(c),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Pal.note,
+                          border: Border.all(color: Pal.ink),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('▶ ${c.label}', style: px(12, bold: true)),
+                            if (c.hint.isNotEmpty) Text(c.hint, style: px(10, color: Pal.inkSoft)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+            else ...[
+              Text(eventResult!, style: px(12, color: Pal.teal, height: 1.4)),
+              const SizedBox(height: 8),
+              PixelButton(
+                label: '좋아요',
+                expand: true,
+                onTap: () => setState(() {
+                  panel = Panel.none;
+                  event = null;
+                  eventResult = null;
+                }),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _endingView() {
+    final e = ending!;
+    final users = totalUsersOf(p);
+    final info = pathInfo(p);
+    return Positioned.fill(
+      child: Container(
+        color: const Color(0xf0141019),
+        padding: const EdgeInsets.fromLTRB(26, 90, 26, 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('${yearOf(p.day)}년 차의 끝', style: px(11, color: Pal.paperDark)),
+            const SizedBox(height: 6),
+            Text(e.title, style: px(24, color: const Color(0xfffbe7a1), bold: true)),
+            const SizedBox(height: 14),
+            Text(e.text, style: px(13, color: Pal.paper, height: 1.6)),
+            const SizedBox(height: 22),
+            Text(
+              [
+                '진로 ${info?.title ?? '아직 없음'} · ${p.career.title}',
+                '푼 문제 ${p.solved.length}개 · 끝낸 외주 ${p.jobsDone}개',
+                '번 돈 ${p.totalEarned}코인 · 내 앱 사용자 $users명',
+                '밤샘 ${p.allNighters}번 · 번아웃 ${p.burnouts}번',
+                '모은 엔딩 ${p.endings.length}개',
+              ].join('\n'),
+              style: px(11, color: Pal.paperDark, height: 1.6),
+            ),
+            const Spacer(),
+            PixelButton(label: '${yearOf(p.day) + 1}년 차 이어서 살기', expand: true, onTap: _nextMorning),
+          ],
+        ),
+      ),
+    );
   }
 
   // ───────── 공부 ─────────
@@ -713,6 +862,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     wrong: (prob) {
       p.wrong[prob.id] = (p.wrong[prob.id] ?? 0) + 1;
       if (!p.todayLog.contains('wrong|')) p.log('wrong');
+      p.changeMental(-2);
     },
     openConcept: (id) => setState(() {
       concept = conceptById(id);
@@ -769,6 +919,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     p.solved.add(prob.id);
     p.todaySolved++;
     p.changeCondition(-studyDrain(p));
+    p.changeMental(-studyMentalCost(p));
     final job = activeJob;
     if (job != null && job.problem.id == prob.id && !p.jobsFinished.contains(job.seed)) {
       final pay = jobPay(p, job);
@@ -1116,6 +1267,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               ),
             ),
           if (panel == Panel.summary) _summary(),
+          if (panel == Panel.event && event != null) _eventCard(),
+          if (panel == Panel.ending && ending != null) _endingView(),
           if (panel == Panel.settings)
             Positioned(
               left: 14,
@@ -1302,6 +1455,26 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                     ],
                   ),
                   const SizedBox(height: 2),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('멘탈 ', style: px(10, height: 1.2)),
+                      Container(
+                        width: 52,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: Pal.paperDark,
+                          border: Border.all(color: Pal.ink),
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: p.mental / 100,
+                          child: Container(color: p.mental >= 50 ? Pal.blue : (p.burnedOut ? Pal.coral : Pal.yellow)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text('${p.money}코인 · 영감 ${'●' * p.inspire}${'○' * (3 - p.inspire)}', style: px(10, height: 1.2)),
                 ],
               ),
@@ -1444,7 +1617,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     return Positioned(
       left: 30,
       right: 30,
-      top: _inMonitor ? null : 8,
+      top: _inMonitor ? null : 62,
       bottom: _inMonitor ? 84 : null,
       child: IgnorePointer(
         child: ValueListenableBuilder(
@@ -1512,7 +1685,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     sfx: (n) => Sound.i.play(n, volume: .4),
     standUp: _closePanel,
     work: (minutes, cost) {
-      if (clock + minutes >= DayClock.endMinute) {
+      if (clock + minutes >= _dayEnd) {
         _toast('오늘은 시간이 모자라요. 내일 이어서 해요.');
         return false;
       }
@@ -1523,6 +1696,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       return true;
     },
     notify: _toast,
+    minuteNow: () => clock.floor(),
+    allNight: () {
+      if (p.allNightTonight) return;
+      p.allNightTonight = true;
+      _toast('밤샘 시작: 새벽 3시까지 할 수 있어요. 내일은 많이 지칠 거예요');
+      _save();
+      setState(() {});
+    },
   );
 
   Widget _monitor() {

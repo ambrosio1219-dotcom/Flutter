@@ -205,6 +205,9 @@ final achievementList = <Achievement>[
   Achievement('users500', '오백 명의 사용자', '내 앱 사용자 500명 모으기', 30, (p) => totalUsers(p) >= 500),
   Achievement('update3', '꾸준한 업데이트', '한 앱을 3번 업데이트하기', 20, (p) => p.apps.any((a) => a.updates >= 3)),
   Achievement('apps3', '앱 공장', '앱 3개 만들기', 30, (p) => p.apps.length >= 3),
+  Achievement('ending1', '한 해를 살아 냄', '첫 엔딩 보기', 30, (p) => p.endings.isNotEmpty),
+  Achievement('hackathon', '해커톤 대상', '여름 해커톤에서 대상 받기', 30, (p) => p.flags.contains('hackathon_win')),
+  Achievement('allnight', '첫 밤샘', '처음으로 밤새기', 5, (p) => p.allNighters >= 1),
 ];
 
 /// 새로 이룬 업적을 찾아 보상을 주고 돌려준다.

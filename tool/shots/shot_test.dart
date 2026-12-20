@@ -268,6 +268,7 @@ void main() {
     await tester.tap(find.text('[ 닫기 ]'));
     await wait(.3);
     await app('내 앱', 'mon_myapp_dash');
+    await app('달력', 'mon_calendar');
     await shoot(tester, key, 'mon_desktop');
     state.closePanelForTest();
     tester.view.physicalSize = const Size(720, 1440);
@@ -330,6 +331,26 @@ void main() {
     state.endDayForTest();
     await wait(1.5);
     await shoot(tester, key, 'summary');
+    // 아침 사건 (해커톤)과 한 해의 끝 (엔딩)
+    p.day = 16;
+    await tester.tap(find.text('내일 아침 8시에 일어나기'));
+    await wait(1);
+    await shoot(tester, key, 'event');
+    await tester.tap(find.text('▶ 참가하기'));
+    await wait(.5);
+    await shoot(tester, key, 'event_result');
+    await tester.tap(find.text('좋아요'));
+    await wait(1);
+    await shoot(tester, key, 'hud_mental');
+    p.day = 48;
+    state.endDayForTest();
+    await wait(1.5);
+    await tester.tap(find.text('내일 아침 8시에 일어나기'));
+    await wait(1);
+    await shoot(tester, key, 'ending');
+    await tester.tap(find.textContaining('이어서 살기'));
+    await wait(1);
+    expect(p.day, 49);
     expect(state.mounted, isTrue);
     await tester.pumpWidget(const SizedBox());
   });

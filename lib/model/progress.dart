@@ -99,6 +99,31 @@ class Progress {
   /// 진로 (career_path.dart 의 DevPath 이름, 아직 안 골랐으면 '').
   String path = '';
 
+  /// 멘탈 (0~100). 컨디션이 몸이라면 멘탈은 마음. 15 이하면 번아웃.
+  int mental = 70;
+
+  /// 번아웃에 빠진 횟수.
+  int burnouts = 0;
+
+  /// 밤샌 횟수.
+  int allNighters = 0;
+
+  /// 오늘 밤샘 중인지.
+  bool allNightTonight = false;
+
+  /// 행사·사건의 결과 표시 (예: 'hackathon_win', 'job_big').
+  final Set<String> flags = {};
+
+  /// 본 엔딩들 ('1:backend_big' 처럼 '해:엔딩id').
+  final List<String> endings = [];
+
+  /// 지난 사건들 (같은 사건이 너무 자주 나오지 않게).
+  final List<String> pastEvents = [];
+
+  bool get burnedOut => mental <= 15;
+
+  void changeMental(int d) => mental = (mental + d).clamp(0, 100);
+
   /// 내가 만든 앱들. 마지막이 지금 손대는 앱.
   final List<MyApp> apps = [];
 
@@ -160,6 +185,17 @@ class Progress {
     day++;
     minute = DayClock.startMinute;
     condition = slept ? max(condition, 70) + 10 : max(condition, 45);
+    final wasBurned = burnedOut;
+    if (allNightTonight) {
+      // 밤샘: 일은 많이 했지만 몸과 마음이 다 지친다.
+      allNighters++;
+      condition = min(condition, 40);
+      changeMental(-12);
+      allNightTonight = false;
+    } else {
+      changeMental(slept ? 6 : -6);
+    }
+    if (!wasBurned && burnedOut) burnouts++;
     condition = condition.clamp(0, 100);
     todaySolved = 0;
     todayRest = 0;
@@ -177,7 +213,7 @@ class Progress {
   }
 
   /// 컨디션이 좋을수록 공부 보상이 크다.
-  double get focusBonus => condition >= 70 ? 1.5 : (condition >= 35 ? 1.0 : 0.5);
+  double get focusBonus => (condition >= 70 ? 1.5 : (condition >= 35 ? 1.0 : 0.5)) * (burnedOut ? .5 : 1);
 
   Map<String, dynamic> toJson() => {
     'day': day,
@@ -215,6 +251,13 @@ class Progress {
     'mentor': mentorMem,
     'jobs': jobs,
     'path': path,
+    'mental': mental,
+    'burnouts': burnouts,
+    'allNighters': allNighters,
+    'allNight': allNightTonight,
+    'flags': flags.toList(),
+    'endings': endings,
+    'pastEvents': pastEvents,
     'apps': [for (final a in apps) a.toJson()],
     'jobsDay': jobsDay,
     'jobsFinished': jobsFinished.toList(),
@@ -288,6 +331,13 @@ class Progress {
     p.jobs.addAll(((j['jobs'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     p.jobsDay = n('jobsDay');
     p.path = (j['path'] as String?) ?? '';
+    p.mental = ((j['mental'] as num?)?.toInt() ?? 70).clamp(0, 100);
+    p.burnouts = (j['burnouts'] as num?)?.toInt() ?? 0;
+    p.allNighters = (j['allNighters'] as num?)?.toInt() ?? 0;
+    p.allNightTonight = j['allNight'] == true;
+    p.flags.addAll(((j['flags'] as List?) ?? const []).whereType<String>());
+    p.endings.addAll(((j['endings'] as List?) ?? const []).whereType<String>());
+    p.pastEvents.addAll(((j['pastEvents'] as List?) ?? const []).whereType<String>());
     final apps = j['apps'];
     if (apps is List) {
       for (final a in apps) {

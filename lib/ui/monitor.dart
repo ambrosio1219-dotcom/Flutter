@@ -10,6 +10,7 @@ import '../ai/review.dart';
 import '../game/decor.dart';
 import '../game/career_path.dart';
 import '../game/economy.dart';
+import '../game/life.dart';
 import '../game/my_app_sim.dart';
 import '../model/my_app.dart';
 import '../learn/content.dart';
@@ -34,6 +35,8 @@ class MonitorHooks {
     required this.standUp,
     required this.work,
     required this.notify,
+    required this.allNight,
+    required this.minuteNow,
   });
   final Progress progress;
   final String Function() clock;
@@ -54,6 +57,12 @@ class MonitorHooks {
 
   /// 짧은 알림.
   final void Function(String text) notify;
+
+  /// 밤새기 (오늘 하루를 새벽 3시까지 늘린다).
+  final VoidCallback allNight;
+
+  /// 지금 시각 (분, 밤새면 24시를 넘는다).
+  final int Function() minuteNow;
 }
 
 /// 앱 목록 (바탕화면 아이콘 순서).
@@ -66,6 +75,7 @@ const monitorApps = <(String, String)>[
   ('diary', '일기장'),
   ('shop', '데브몰'),
   ('awards', '업적'),
+  ('calendar', '달력'),
   ('myapp', '내 앱'),
   ('path', '진로'),
   ('side', '사이드 프로젝트'),
@@ -183,6 +193,8 @@ class MonitorView extends StatelessWidget {
         return _AwardsApp(hooks: hooks);
       case 'myapp':
         return _MyAppApp(hooks: hooks);
+      case 'calendar':
+        return _CalendarApp(hooks: hooks);
       case 'path':
         return _PathApp(hooks: hooks);
     }
@@ -296,6 +308,32 @@ class _Taskbar extends StatelessWidget {
               ),
             ),
           const Spacer(),
+          if (hooks.progress.allNightTonight)
+            Text('밤샘 중  ', style: px(10, color: Pal.coral))
+          else if (hooks.minuteNow() >= 22 * 60)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Semantics(
+                button: true,
+                label: '밤새기',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: hooks.allNight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    color: const Color(0xff4a2633),
+                    child: Text('밤새기', style: px(10, color: Pal.coral)),
+                  ),
+                ),
+              ),
+            ),
+          Text(
+            '멘탈 ${hooks.progress.mental}${hooks.progress.burnedOut ? ' 번아웃' : ''}  ',
+            style: px(
+              10,
+              color: hooks.progress.mental >= 50 ? Pal.green : (hooks.progress.burnedOut ? Pal.coral : Pal.yellow),
+            ),
+          ),
           Text('${hooks.progress.money}코인', style: mono(10, color: Pal.yellow)),
           const SizedBox(width: 8),
           Text(hooks.clock(), style: mono(10, color: Pal.ideText)),
@@ -553,6 +591,22 @@ class _AppIcon extends CustomPainter {
       '......yy......',
       '....YYYYYY....',
       '....YYYYYY....',
+      '..............',
+      '..............',
+    ],
+    'calendar': [
+      '..k.......k...',
+      '.rrrrrrrrrrr..',
+      '.rrrrrrrrrrr..',
+      '.wwwwwwwwwww..',
+      '.wkwkwkwkwkw..',
+      '.wwwwwwwwwww..',
+      '.wkwkwrrkwkw..',
+      '.wwwwwrrwwww..',
+      '.wkwkwkwkwkw..',
+      '.wwwwwwwwwww..',
+      '.wkwkwkwkwww..',
+      '.wwwwwwwwwww..',
       '..............',
       '..............',
     ],
@@ -1731,6 +1785,8 @@ class _MyAppAppState extends State<_MyAppApp> {
     final edge = kind == 'troll' ? Pal.coral : (kind == 'bug' ? Pal.yellow : (stars >= 4 ? Pal.green : Pal.ideDim));
     void answer(String how) {
       replyReview(a, idx, how);
+      if (how == 'fight') p.changeMental(-8);
+      if (how == 'ignore' && rv[3] == 'troll') p.changeMental(-2);
       widget.hooks.sfx('tap');
       widget.hooks.save();
       setState(() {});
@@ -1841,6 +1897,102 @@ class _PathApp extends StatelessWidget {
           ]),
         ],
       ),
+    );
+  }
+}
+
+// ───────────────── 달력 ─────────────────
+
+class _CalendarApp extends StatelessWidget {
+  const _CalendarApp({required this.hooks});
+  final MonitorHooks hooks;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = hooks.progress;
+    final today = dayInYear(p.day);
+    final events = {for (final c in calendar) c.dayInYear: c.title};
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        _head('${yearOf(p.day)}년 차 · ${seasonOf(p.day)} · $today일째', '한 해는 48일. 마지막 날 밤이 지나면 지금까지의 선택으로 엔딩을 맞아요.'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 48칸 달력 (계절마다 한 줄)
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var s = 0; s < 4; s++) ...[
+                    Text(seasons[s], style: px(10, color: Pal.ideDim)),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        for (var d = s * 12 + 1; d <= s * 12 + 12; d++)
+                          Expanded(
+                            child: Container(
+                              height: 22,
+                              margin: const EdgeInsets.all(1),
+                              color: d == today
+                                  ? Pal.yellow
+                                  : (events.containsKey(d)
+                                        ? const Color(0xff4a2633)
+                                        : (d < today ? const Color(0xff1b2338) : Pal.ideLine)),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '$d',
+                                style: mono(
+                                  9,
+                                  color: d == today ? Pal.ink : (events.containsKey(d) ? Pal.coral : Pal.ideDim),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('다가오는 일', style: px(11, color: Pal.ideText, bold: true)),
+                  const SizedBox(height: 4),
+                  for (final (c, k) in upcoming(p.day))
+                    _card(
+                      edge: k == 0 ? Pal.yellow : Pal.coral,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(c.title, style: px(11, color: Pal.ideText)),
+                          ),
+                          Text(k == 0 ? '오늘' : 'D-$k', style: mono(10, color: k <= 2 ? Pal.yellow : Pal.ideDim)),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '멘탈 ${p.mental} · 밤샘 ${p.allNighters}번 · 번아웃 ${p.burnouts}번\n'
+                    '고양이·기타·산책·비 구경으로 멘탈이 회복돼요. 밤새면 빨리 하지만 다음 날 지쳐요.',
+                    style: px(9, color: Pal.ideDim, height: 1.5),
+                  ),
+                  if (p.endings.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text('본 엔딩 ${p.endings.length}개', style: px(10, color: Pal.yellow)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

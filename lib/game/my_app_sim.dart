@@ -67,7 +67,10 @@ int devHour(Progress p, MyApp a, Random r) {
   final idea = ideaById(a.idea);
   final skill = p.stats[idea.stat] ?? 0;
   final total = p.stats.values.fold(0, (s, v) => s + v);
-  final gain = (14 + total ~/ 8 + r.nextInt(5)).clamp(12, 30);
+  var gain = (14 + total ~/ 8 + r.nextInt(5)).clamp(12, 30);
+  // 번아웃이면 손이 잘 안 움직인다.
+  if (p.burnedOut) gain ~/= 2;
+  p.changeMental(-1);
   a.progress = min(100, a.progress + gain);
   a.quality = min(100, a.quality + 2 + skill ~/ 6 + (pathOf(p) == idea.path && idea.path != DevPath.none ? 2 : 0));
   if (p.condition < 35 && r.nextBool()) a.bugs++;
