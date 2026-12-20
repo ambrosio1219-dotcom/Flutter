@@ -44,28 +44,33 @@ class HintArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (var i = 0; i < shown; i++) SeniorSays('힌트 ${i + 1}. ${problem.hints[i]}'),
-      if (shown < 3)
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onAsk,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              const PixelFace(seniorFace, seniorColors, scale: 1.5),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  shown == 0 ? '민지 선배에게 물어보기' : '조금 더 알려 주세요',
-                  style: px(11, color: Pal.yellow, bold: true),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < shown; i++) SeniorSays('힌트 ${i + 1}. ${problem.hints[i]}'),
+        if (shown < 3)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onAsk,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  const PixelFace(seniorFace, seniorColors, scale: 1.5),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      shown == 0 ? '민지 선배에게 물어보기' : '조금 더 알려 주세요',
+                      style: px(11, color: Pal.yellow, bold: true),
+                    ),
+                  ),
+                  Text(inspire > 0 ? '영감 $inspire개로 무료' : '보상 -1', style: mono(10, color: Pal.ideDim)),
+                ],
               ),
-              Text(inspire > 0 ? '영감 $inspire개로 무료' : '보상 -1', style: mono(10, color: Pal.ideDim)),
-            ]),
+            ),
           ),
-        ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -82,27 +87,32 @@ class SolvedPanel extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: PixelBox(
         fill: const Color(0xffe3f4ec),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('해결! ${statNames[problem.stat]} +$reward', style: px(13, color: Pal.teal, bold: true)),
-          const SizedBox(height: 4),
-          Text(problem.explain, style: px(11)),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: PixelButton(
-                label: '개념 카드',
-                fill: Pal.paper,
-                expand: true,
-                size: 11,
-                onTap: () => hooks.openConcept(problem.concept),
-              ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('해결! ${statNames[problem.stat]} +$reward', style: px(13, color: Pal.teal, bold: true)),
+            const SizedBox(height: 4),
+            Text(problem.explain, style: px(11)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: PixelButton(
+                    label: '개념 카드',
+                    fill: Pal.paper,
+                    expand: true,
+                    size: 11,
+                    onTap: () => hooks.openConcept(problem.concept),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: PixelButton(label: '다음 문제', expand: true, size: 11, onTap: () => hooks.next(problem)),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: PixelButton(label: '다음 문제', expand: true, size: 11, onTap: () => hooks.next(problem)),
-            ),
-          ]),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -144,17 +154,21 @@ mixin _PuzzleState<T extends StatefulWidget> on State<T> {
   }
 
   Widget header() => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('# ${trunkInfo(problem.trunk).title} › ${problem.branch}', style: mono(10, color: Pal.ideDim)),
-          const SizedBox(height: 2),
-          Text(problem.title, style: px(15, color: Pal.ideText, bold: true)),
-          const SizedBox(height: 2),
-          Text(problem.story, style: px(11, color: Pal.yellow)),
-        ]),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('# ${trunkInfo(problem.trunk).title} › ${problem.branch}', style: mono(10, color: Pal.ideDim)),
+        const SizedBox(height: 2),
+        Text(problem.title, style: px(15, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 2),
+        Text(problem.story, style: px(11, color: Pal.yellow)),
+      ],
+    ),
+  );
 
-  Widget hintArea() => HintArea(problem: problem, shown: shown, inspire: hooks.progress.inspire, onAsk: done ? null : askHint);
+  Widget hintArea() =>
+      HintArea(problem: problem, shown: shown, inspire: hooks.progress.inspire, onAsk: done ? null : askHint);
 }
 
 // ───────────────────────────── 버그 잡기 ─────────────────────────────
@@ -224,84 +238,104 @@ class _BugViewState extends State<BugView> with _PuzzleState<BugView> {
       }
       duckLine = n >= p.lines.length ? null : n;
     });
-    hooks.sfx(duckLine == null ? 'tap' : 'purr', );
+    hooks.sfx(duckLine == null ? 'tap' : 'purr');
   }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.problem;
-    return ListView(padding: const EdgeInsets.all(10), children: [
-      header(),
-      Text('틀린 줄을 눌러 보세요', style: px(11, color: Pal.ideDim)),
-      const SizedBox(height: 4),
-      Container(
-        color: const Color(0xff0d1220),
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(children: [
-          for (var i = 0; i < p.lines.length; i++)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => tapLine(i),
-              child: Container(
-                color: flash == i
-                    ? const Color(0x66e58a9a)
-                    : done && i == p.bugLine
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        header(),
+        Text('틀린 줄을 눌러 보세요', style: px(11, color: Pal.ideDim)),
+        const SizedBox(height: 4),
+        Container(
+          color: const Color(0xff0d1220),
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < p.lines.length; i++)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => tapLine(i),
+                  child: Container(
+                    color: flash == i
+                        ? const Color(0x66e58a9a)
+                        : done && i == p.bugLine
                         ? const Color(0x447fd1b9)
                         : picked == i
-                            ? const Color(0x44f2c879)
-                            : duckLine == i
-                                ? const Color(0x339aa8ff)
-                                : null,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: 18, child: Text('${i + 1}', style: mono(10, color: Pal.ideDim))),
-                  Expanded(
-                    child: Text(
-                      done && i == p.bugLine ? p.fixes.first : p.lines[i],
-                      style: mono(11, color: done && i == p.bugLine ? Pal.green : _lineColor(p.lines[i])),
+                        ? const Color(0x44f2c879)
+                        : duckLine == i
+                        ? const Color(0x339aa8ff)
+                        : null,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          child: Text('${i + 1}', style: mono(10, color: Pal.ideDim)),
+                        ),
+                        Expanded(
+                          child: Text(
+                            done && i == p.bugLine ? p.fixes.first : p.lines[i],
+                            style: mono(11, color: done && i == p.bugLine ? Pal.green : _lineColor(p.lines[i])),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ]),
-              ),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 6),
-      if (duckLine != null) SeniorSays('(${duckLine! + 1}줄) ${p.duck[duckLine!]}', cat: true),
-      if (!done)
-        Row(children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: duck,
-              child: Row(children: [
-                const PixelFace(catFace, catColors, scale: 1.5),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(duckLine == null ? '고양이에게 한 줄씩 읽어 주기' : '다음 줄 읽기',
-                      style: px(11, color: Pal.blue, bold: true)),
                 ),
-              ]),
-            ),
+            ],
           ),
-        ]),
-      const SizedBox(height: 6),
-      if (note != null && !done) Text(note!, style: px(11, color: Pal.ideText)),
-      if (picked != null && !done) ...[
+        ),
         const SizedBox(height: 6),
-        for (final f in fixes)
-          TermButton(f, color: Pal.yellow, onTap: () => pickFix(f)),
+        if (duckLine != null) SeniorSays('(${duckLine! + 1}줄) ${p.duck[duckLine!]}', cat: true),
+        if (!done)
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: duck,
+                  child: Row(
+                    children: [
+                      const PixelFace(catFace, catColors, scale: 1.5),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          duckLine == null ? '고양이에게 한 줄씩 읽어 주기' : '다음 줄 읽기',
+                          style: px(11, color: Pal.blue, bold: true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 6),
+        if (note != null && !done) Text(note!, style: px(11, color: Pal.ideText)),
+        if (picked != null && !done) ...[
+          const SizedBox(height: 6),
+          for (final f in fixes) TermButton(f, color: Pal.yellow, onTap: () => pickFix(f)),
+        ],
+        const SizedBox(height: 4),
+        hintArea(),
+        if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
       ],
-      const SizedBox(height: 4),
-      hintArea(),
-      if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
-    ]);
+    );
   }
 
   Color _lineColor(String l) {
     final t = l.trimLeft();
     if (t.startsWith('#') || t.startsWith('//')) return Pal.ideDim;
-    if (t.startsWith('def ') || t.startsWith('for ') || t.startsWith('if ') || t.startsWith('const ') || t.startsWith('import')) {
+    if (t.startsWith('def ') ||
+        t.startsWith('for ') ||
+        t.startsWith('if ') ||
+        t.startsWith('const ') ||
+        t.startsWith('import')) {
       return Pal.blue;
     }
     return Pal.ideText;
@@ -333,7 +367,8 @@ class _SqlViewState extends State<SqlView> with _PuzzleState<SqlView> {
   Order? order;
   String? note;
 
-  SqlQuery get query => SqlQuery(select: cols, from: from ?? '', join: join, where: where, groupBy: group, orderBy: order);
+  SqlQuery get query =>
+      SqlQuery(select: cols, from: from ?? '', join: join, where: where, groupBy: group, orderBy: order);
 
   void run() {
     final p = widget.problem;
@@ -374,12 +409,21 @@ class _SqlViewState extends State<SqlView> with _PuzzleState<SqlView> {
   }
 
   Widget _slot(String kw, List<Widget> chips) => Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 62, child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(kw, style: mono(10, color: Pal.blue)))),
-          Expanded(child: Wrap(children: chips)),
-        ]),
-      );
+    padding: const EdgeInsets.only(bottom: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 62,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(kw, style: mono(10, color: Pal.blue)),
+          ),
+        ),
+        Expanded(child: Wrap(children: chips)),
+      ],
+    ),
+  );
 
   Widget _table(SqlResult r, {required Color head}) {
     if (r.error != null) return Text(r.error!, style: px(10, color: Pal.red));
@@ -390,10 +434,24 @@ class _SqlViewState extends State<SqlView> with _PuzzleState<SqlView> {
       children: [
         TableRow(
           decoration: BoxDecoration(color: head),
-          children: [for (final c in r.columns) Padding(padding: const EdgeInsets.all(3), child: Text(c, style: mono(9, color: Pal.ink)))],
+          children: [
+            for (final c in r.columns)
+              Padding(
+                padding: const EdgeInsets.all(3),
+                child: Text(c, style: mono(9, color: Pal.ink)),
+              ),
+          ],
         ),
         for (final row in r.rows)
-          TableRow(children: [for (final v in row) Padding(padding: const EdgeInsets.all(3), child: Text('$v', style: mono(10)))]),
+          TableRow(
+            children: [
+              for (final v in row)
+                Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Text('$v', style: mono(10)),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -404,55 +462,74 @@ class _SqlViewState extends State<SqlView> with _PuzzleState<SqlView> {
     final goal = runSql(p.target);
     final mine = runSql(query);
     final match = mine.error == null && mine.sameAs(goal, ordered: p.ordered);
-    return ListView(padding: const EdgeInsets.all(10), children: [
-      header(),
-      Text('만들어야 할 결과', style: px(11, color: Pal.ideDim)),
-      const SizedBox(height: 3),
-      _table(goal, head: Pal.green),
-      const SizedBox(height: 10),
-      Text('블록을 눌러 쿼리를 조립하세요', style: px(11, color: Pal.ideDim)),
-      const SizedBox(height: 4),
-      Container(
-        padding: const EdgeInsets.all(6),
-        color: const Color(0xff0d1220),
-        child: Column(children: [
-          _slot('SELECT', [
-            for (final c in p.columns)
-              _chip(c, cols.contains(c), () => cols.contains(c) ? cols.remove(c) : cols.add(c),
-                  badge: cols.contains(c) ? '${cols.indexOf(c) + 1}' : null),
-          ]),
-          _slot('FROM', [for (final t in p.tables) _chip(t, from == t, () => from = from == t ? null : t)]),
-          if (p.joins.isNotEmpty)
-            _slot('JOIN', [
-              for (final j in p.joins)
-                _chip('${j.table} ON ${j.left} = ${j.right}', join == j, () => join = join == j ? null : j),
-            ]),
-          if (p.wheres.isNotEmpty)
-            _slot('WHERE', [for (final w in p.wheres) _chip(w.sql, where == w, () => where = where == w ? null : w)]),
-          if (p.groups.isNotEmpty)
-            _slot('GROUP BY', [for (final g in p.groups) _chip(g, group == g, () => group = group == g ? null : g)]),
-          if (p.orders.isNotEmpty)
-            _slot('ORDER BY', [
-              for (final o in p.orders)
-                _chip('${o.column}${o.desc ? ' DESC' : ''}', order == o, () => order = order == o ? null : o),
-            ]),
-        ]),
-      ),
-      const SizedBox(height: 8),
-      Row(children: [
-        Text('지금 결과', style: px(11, color: Pal.ideDim)),
-        const Spacer(),
-        if (match && !done) Text('목표와 같아요!', style: px(10, color: Pal.green, bold: true)),
-      ]),
-      const SizedBox(height: 3),
-      _table(mine, head: Pal.sky),
-      const SizedBox(height: 8),
-      if (note != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(note!, style: px(11, color: Pal.ideText))),
-      if (!done) TermButton('▶ 실행하기', color: Pal.green, onTap: cols.isEmpty || from == null ? null : run),
-      if (done) CodeBlock(p.target.sql),
-      hintArea(),
-      if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
-    ]);
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        header(),
+        Text('만들어야 할 결과', style: px(11, color: Pal.ideDim)),
+        const SizedBox(height: 3),
+        _table(goal, head: Pal.green),
+        const SizedBox(height: 10),
+        Text('블록을 눌러 쿼리를 조립하세요', style: px(11, color: Pal.ideDim)),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.all(6),
+          color: const Color(0xff0d1220),
+          child: Column(
+            children: [
+              _slot('SELECT', [
+                for (final c in p.columns)
+                  _chip(
+                    c,
+                    cols.contains(c),
+                    () => cols.contains(c) ? cols.remove(c) : cols.add(c),
+                    badge: cols.contains(c) ? '${cols.indexOf(c) + 1}' : null,
+                  ),
+              ]),
+              _slot('FROM', [for (final t in p.tables) _chip(t, from == t, () => from = from == t ? null : t)]),
+              if (p.joins.isNotEmpty)
+                _slot('JOIN', [
+                  for (final j in p.joins)
+                    _chip('${j.table} ON ${j.left} = ${j.right}', join == j, () => join = join == j ? null : j),
+                ]),
+              if (p.wheres.isNotEmpty)
+                _slot('WHERE', [
+                  for (final w in p.wheres) _chip(w.sql, where == w, () => where = where == w ? null : w),
+                ]),
+              if (p.groups.isNotEmpty)
+                _slot('GROUP BY', [
+                  for (final g in p.groups) _chip(g, group == g, () => group = group == g ? null : g),
+                ]),
+              if (p.orders.isNotEmpty)
+                _slot('ORDER BY', [
+                  for (final o in p.orders)
+                    _chip('${o.column}${o.desc ? ' DESC' : ''}', order == o, () => order = order == o ? null : o),
+                ]),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Text('지금 결과', style: px(11, color: Pal.ideDim)),
+            const Spacer(),
+            if (match && !done) Text('목표와 같아요!', style: px(10, color: Pal.green, bold: true)),
+          ],
+        ),
+        const SizedBox(height: 3),
+        _table(mine, head: Pal.sky),
+        const SizedBox(height: 8),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(note!, style: px(11, color: Pal.ideText)),
+          ),
+        if (!done) TermButton('▶ 실행하기', color: Pal.green, onTap: cols.isEmpty || from == null ? null : run),
+        if (done) CodeBlock(p.target.sql),
+        hintArea(),
+        if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
+      ],
+    );
   }
 }
 
@@ -491,25 +568,28 @@ class _ChoiceViewState extends State<ChoiceView> with _PuzzleState<ChoiceView> {
   @override
   Widget build(BuildContext context) {
     final p = widget.problem;
-    return ListView(padding: const EdgeInsets.all(10), children: [
-      header(),
-      if (p.code.isNotEmpty) ...[CodeBlock(p.code), const SizedBox(height: 8)],
-      Text(p.question, style: px(13, color: Pal.ideText, bold: true)),
-      const SizedBox(height: 6),
-      for (final o in options)
-        TermButton(
-          o,
-          color: done && o == p.options.first
-              ? Pal.green
-              : tried.contains(o)
-                  ? Pal.red
-                  : Pal.yellow,
-          sub: tried.contains(o) ? '다시' : null,
-          onTap: done || tried.contains(o) ? null : () => pick(o),
-        ),
-      hintArea(),
-      if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
-    ]);
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        header(),
+        if (p.code.isNotEmpty) ...[CodeBlock(p.code), const SizedBox(height: 8)],
+        Text(p.question, style: px(13, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 6),
+        for (final o in options)
+          TermButton(
+            o,
+            color: done && o == p.options.first
+                ? Pal.green
+                : tried.contains(o)
+                ? Pal.red
+                : Pal.yellow,
+            sub: tried.contains(o) ? '다시' : null,
+            onTap: done || tried.contains(o) ? null : () => pick(o),
+          ),
+        hintArea(),
+        if (done) SolvedPanel(problem: p, reward: reward, hooks: hooks),
+      ],
+    );
   }
 }
 
@@ -535,59 +615,72 @@ class _ConceptViewState extends State<ConceptView> {
   Widget build(BuildContext context) {
     final c = widget.concept;
     final quiz = page >= c.pages.length;
-    return ListView(padding: const EdgeInsets.all(10), children: [
-      Text('# 개념 카드 · ${trunkInfo(c.trunk).title}', style: mono(10, color: Pal.ideDim)),
-      const SizedBox(height: 2),
-      Text(c.title, style: px(16, color: Pal.ideText, bold: true)),
-      const SizedBox(height: 8),
-      PixelBox(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var i = 0; i <= min(page, c.pages.length - 1); i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${i + 1}. ', style: px(12, color: Pal.teal, bold: true)),
-                Expanded(child: Text(c.pages[i], style: px(12))),
-              ]),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 8),
-      if (page >= 1) CodeBlock(c.code),
-      const SizedBox(height: 8),
-      if (!quiz)
-        TermButton(page < c.pages.length - 1 ? '다음 ▶' : '확인 문제 풀기 ▶', color: Pal.yellow, onTap: () {
-          widget.hooks.sfx('page');
-          setState(() => page++);
-        }),
-      if (quiz) ...[
-        Text('확인 문제', style: px(11, color: Pal.ideDim)),
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        Text('# 개념 카드 · ${trunkInfo(c.trunk).title}', style: mono(10, color: Pal.ideDim)),
         const SizedBox(height: 2),
-        Text(c.quiz.question, style: px(13, color: Pal.ideText, bold: true)),
-        const SizedBox(height: 6),
-        for (final o in opts)
-          TermButton(
-            o,
-            color: right && o == c.quiz.options[c.quiz.answer] ? Pal.green : (tried == o ? Pal.red : Pal.yellow),
-            onTap: right
-                ? null
-                : () {
-                    if (o == c.quiz.options[c.quiz.answer]) {
-                      widget.hooks.sfx('ok');
-                      setState(() => right = true);
-                      widget.hooks.learnedConcept(c);
-                    } else {
-                      widget.hooks.sfx('wrong');
-                      setState(() => tried = o);
-                    }
-                  },
+        Text(c.title, style: px(16, color: Pal.ideText, bold: true)),
+        const SizedBox(height: 8),
+        PixelBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i <= min(page, c.pages.length - 1); i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${i + 1}. ', style: px(12, color: Pal.teal, bold: true)),
+                      Expanded(child: Text(c.pages[i], style: px(12))),
+                    ],
+                  ),
+                ),
+            ],
           ),
-        if (tried != null || right) SeniorSays(c.quiz.why),
-        if (right) ...[
-          const SizedBox(height: 4),
-          PixelButton(label: '이 개념으로 문제 풀기', expand: true, onTap: widget.onPractice),
+        ),
+        const SizedBox(height: 8),
+        if (page >= 1) CodeBlock(c.code),
+        const SizedBox(height: 8),
+        if (!quiz)
+          TermButton(
+            page < c.pages.length - 1 ? '다음 ▶' : '확인 문제 풀기 ▶',
+            color: Pal.yellow,
+            onTap: () {
+              widget.hooks.sfx('page');
+              setState(() => page++);
+            },
+          ),
+        if (quiz) ...[
+          Text('확인 문제', style: px(11, color: Pal.ideDim)),
+          const SizedBox(height: 2),
+          Text(c.quiz.question, style: px(13, color: Pal.ideText, bold: true)),
+          const SizedBox(height: 6),
+          for (final o in opts)
+            TermButton(
+              o,
+              color: right && o == c.quiz.options[c.quiz.answer] ? Pal.green : (tried == o ? Pal.red : Pal.yellow),
+              onTap: right
+                  ? null
+                  : () {
+                      if (o == c.quiz.options[c.quiz.answer]) {
+                        widget.hooks.sfx('ok');
+                        setState(() => right = true);
+                        widget.hooks.learnedConcept(c);
+                      } else {
+                        widget.hooks.sfx('wrong');
+                        setState(() => tried = o);
+                      }
+                    },
+            ),
+          if (tried != null || right) SeniorSays(c.quiz.why),
+          if (right) ...[
+            const SizedBox(height: 4),
+            PixelButton(label: '이 개념으로 문제 풀기', expand: true, onTap: widget.onPractice),
+          ],
         ],
       ],
-    ]);
+    );
   }
 }

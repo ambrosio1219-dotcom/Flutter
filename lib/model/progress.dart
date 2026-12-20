@@ -5,12 +5,7 @@ import 'dart:ui' show Offset;
 /// 능력치 네 가지.
 enum Stat { front, back, algo, team }
 
-const statNames = {
-  Stat.front: '프론트엔드',
-  Stat.back: '백엔드',
-  Stat.algo: '알고리즘',
-  Stat.team: '협업',
-};
+const statNames = {Stat.front: '프론트엔드', Stat.back: '백엔드', Stat.algo: '알고리즘', Stat.team: '협업'};
 
 /// 커리어 단계.
 class Career {
@@ -78,6 +73,56 @@ class Progress {
   /// 산 소품과 놓인 자리 (발밑 가운데).
   final Map<String, Offset> decor = {};
 
+  // ───── 보완 3: 상점·업적·모니터 앱 ─────
+
+  /// 상점에서 산 것 중 방에 놓는 소품이 아닌 것 (장비, 고양이 용품, 리모델링).
+  final Set<String> owned = {};
+
+  /// 이룬 업적 id.
+  final Set<String> achievements = {};
+
+  /// 지금까지 번 코인 합계 (업적용).
+  int totalEarned = 0;
+  int jobsDone = 0;
+  int reviewsDone = 0;
+  int bestReview = 0; // 0~100
+  int interviewsDone = 0;
+  int bestInterview = 0; // 0~100
+  int doodles = 0;
+  int buys = 0;
+
+  /// 방 단계 0: 원룸, 1: 새 벽지, 2: 아늑한 작업실.
+  int roomLevel = 0;
+
+  /// 오늘 한 일 (일기에 쓰인다). "종류|내용" 꼴.
+  final List<String> todayLog = [];
+
+  /// 지난 일기 (날 → 글).
+  final Map<int, String> diary = {};
+
+  /// 선배 메신저 대화 (최근 60개). [누가, 말] — 누가는 'me' 또는 'minji'.
+  final List<List<String>> chat = [];
+
+  /// 선배가 기억하는 것: 주제별로 물어본 횟수, 마지막으로 이야기한 날 등.
+  final Map<String, int> mentorMem = {};
+
+  /// 오늘의 외주 의뢰 (의뢰 번호들)와 그 의뢰를 만든 날. 끝낸 의뢰 번호.
+  final List<int> jobs = [];
+  int jobsDay = 0;
+  final Set<int> jobsFinished = {};
+
+  /// 오늘 한 일을 남긴다.
+  void log(String kind, [String what = '']) {
+    todayLog.add('$kind|$what');
+    if (todayLog.length > 80) todayLog.removeAt(0);
+  }
+
+  /// 코인을 번다 (합계도 센다).
+  void earn(int coins) {
+    money += coins;
+    totalEarned += coins;
+  }
+
   int get statTotal => stats.values.fold(0, (a, b) => a + b);
 
   Career get career {
@@ -111,6 +156,7 @@ class Progress {
     todaySolved = 0;
     todayRest = 0;
     todayStats.clear();
+    todayLog.clear();
   }
 
   void changeCondition(int d) => condition = (condition + d).clamp(0, 100);
@@ -126,23 +172,43 @@ class Progress {
   double get focusBonus => condition >= 70 ? 1.5 : (condition >= 35 ? 1.0 : 0.5);
 
   Map<String, dynamic> toJson() => {
-        'day': day,
-        'minute': minute,
-        'money': money,
-        'condition': condition,
-        'stats': {for (final e in stats.entries) e.key.name: e.value},
-        'solved': solved.toList(),
-        'learned': learned.toList(),
-        'wrong': wrong,
-        'pet': petCount,
-        'coffee': coffeeCount,
-        'guitar': guitarCount,
-        'lastSeen': lastSeenMs,
-        'intro': seenIntro,
-        'side': sideProject,
-        'inspire': inspire,
-        'decor': {for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()]},
-      };
+    'day': day,
+    'minute': minute,
+    'money': money,
+    'condition': condition,
+    'stats': {for (final e in stats.entries) e.key.name: e.value},
+    'solved': solved.toList(),
+    'learned': learned.toList(),
+    'wrong': wrong,
+    'pet': petCount,
+    'coffee': coffeeCount,
+    'guitar': guitarCount,
+    'lastSeen': lastSeenMs,
+    'intro': seenIntro,
+    'side': sideProject,
+    'inspire': inspire,
+    'decor': {
+      for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()],
+    },
+    'owned': owned.toList(),
+    'ach': achievements.toList(),
+    'earned': totalEarned,
+    'jobsDone': jobsDone,
+    'reviews': reviewsDone,
+    'bestReview': bestReview,
+    'interviews': interviewsDone,
+    'bestInterview': bestInterview,
+    'doodles': doodles,
+    'buys': buys,
+    'room': roomLevel,
+    'todayLog': todayLog,
+    'diary': {for (final e in diary.entries) '${e.key}': e.value},
+    'chat': chat,
+    'mentor': mentorMem,
+    'jobs': jobs,
+    'jobsDay': jobsDay,
+    'jobsFinished': jobsFinished.toList(),
+  };
 
   static Progress fromJson(Map<String, dynamic> j) {
     final p = Progress();
@@ -180,6 +246,38 @@ class Progress {
         }
       }
     }
+    int n(String k) => (j[k] as num?)?.toInt() ?? 0;
+    p.owned.addAll(((j['owned'] as List?) ?? const []).whereType<String>());
+    p.achievements.addAll(((j['ach'] as List?) ?? const []).whereType<String>());
+    p.totalEarned = n('earned');
+    p.jobsDone = n('jobsDone');
+    p.reviewsDone = n('reviews');
+    p.bestReview = n('bestReview');
+    p.interviewsDone = n('interviews');
+    p.bestInterview = n('bestInterview');
+    p.doodles = n('doodles');
+    p.buys = n('buys');
+    p.roomLevel = n('room').clamp(0, 2);
+    p.todayLog.addAll(((j['todayLog'] as List?) ?? const []).whereType<String>());
+    final di = j['diary'];
+    if (di is Map) {
+      for (final e in di.entries) {
+        final k = int.tryParse('${e.key}');
+        if (k != null && e.value is String) p.diary[k] = e.value as String;
+      }
+    }
+    for (final m in ((j['chat'] as List?) ?? const [])) {
+      if (m is List && m.length == 2 && m[0] is String && m[1] is String) p.chat.add([m[0] as String, m[1] as String]);
+    }
+    final mm = j['mentor'];
+    if (mm is Map) {
+      for (final e in mm.entries) {
+        if (e.value is num) p.mentorMem['${e.key}'] = (e.value as num).toInt();
+      }
+    }
+    p.jobs.addAll(((j['jobs'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
+    p.jobsDay = n('jobsDay');
+    p.jobsFinished.addAll(((j['jobsFinished'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     return p;
   }
 

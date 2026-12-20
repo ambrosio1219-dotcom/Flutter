@@ -12,7 +12,7 @@ import 'world.dart';
 /// 방 한 장면을 360 x 720 가상 픽셀에 그린다.
 class ScenePainter extends CustomPainter {
   ScenePainter({required this.art, required this.world, required this.minute, required Listenable repaint})
-      : super(repaint: repaint);
+    : super(repaint: repaint);
 
   final GameArt art;
   final World world;
@@ -35,10 +35,11 @@ class ScenePainter extends CustomPainter {
     final m = minute();
     final light = DayClock.daylight(m.round());
     _sky(canvas, m, light);
-    canvas.drawImage(art.room, Offset.zero, _px);
+    canvas.drawImage(art.roomAt(world.roomLevel), Offset.zero, _px);
     if (world.pose == Pose.guitar) {
-      canvas.drawImage(art.guitarGone, const Offset(206, 192), _px);
+      canvas.drawImage(art.guitarGoneAt(world.roomLevel), const Offset(206, 192), _px);
     }
+    if (world.gear.contains('treats')) _treatBowl(canvas, const Offset(212, 452), 1);
     _monitor(canvas, light);
     for (final e in world.decor.entries) {
       if (decorById(e.key).wall) paintDecor(canvas, e.key, e.value, world.t);
@@ -52,16 +53,20 @@ class ScenePainter extends CustomPainter {
     _vignette(canvas, cam.closeness);
     final pa = world.povAlpha;
     final scene = world.povScene;
-    if (pa > 0 && scene != null && art.pov[scene] != null) {
-      canvas.saveLayer(const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
-          Paint()..color = Color.fromRGBO(0, 0, 0, pa));
+    if (pa > 0 && scene != null && art.povAt(scene, world.roomLevel) != null) {
+      canvas.saveLayer(
+        const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
+        Paint()..color = Color.fromRGBO(0, 0, 0, pa),
+      );
       _pov(canvas, scene, m, light);
       canvas.restore();
       // 들어가고 나올 때 살짝 눈을 깜빡이듯 어두워진다
       final dip = sin(pi * pa) * .32;
       if (dip > .01) {
-        canvas.drawRect(const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
-            Paint()..color = Color.fromRGBO(12, 8, 24, dip));
+        canvas.drawRect(
+          const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
+          Paint()..color = Color.fromRGBO(12, 8, 24, dip),
+        );
       }
     }
     canvas.restore();
@@ -76,14 +81,22 @@ class ScenePainter extends CustomPainter {
     final dark = 1 - light;
     if (id == 'window') _sky(c, minute, light, g: povGlass);
     if (id == 'desk') _bigScreen(c, povScreen);
-    c.drawImage(art.pov[id]!, Offset.zero, _px);
+    c.drawImage(art.povAt(id, world.roomLevel)!, Offset.zero, _px);
     switch (id) {
       case 'desk':
-        _glow(c, povScreen.center, 190, const Color(0xff6d8cff), (world.pose == Pose.desk ? .4 : .2) * (dark * .8 + .25));
+        _deskGear(c);
+        _glow(
+          c,
+          povScreen.center,
+          190,
+          const Color(0xff6d8cff),
+          (world.pose == Pose.desk ? .4 : .2) * (dark * .8 + .25),
+        );
         _glow(c, const Offset(285, 240), 120, const Color(0xffffc46b), .4 * dark + .05);
       case 'window':
         _glow(c, povGlass.center, 260, const Color(0xffbcd0ff), .14 * light + .04);
       case 'cat':
+        if (world.gear.contains('treats')) _treatBowl(c, const Offset(268, 470), 4);
         if (world.catAwake) {
           // 뜬 눈: 노란 눈동자와 세로 동공
           for (final ex in const [112.0, 152.0]) {
@@ -122,7 +135,10 @@ class ScenePainter extends CustomPainter {
         final win = const Rect.fromLTRB(214, 304, 274, 340);
         c.drawRect(win, Paint()..color = on ? const Color(0xffd9a443) : const Color(0xff5a4a2a));
         for (var k = 0; k < 10; k++) {
-          c.drawRect(Rect.fromLTWH(220 + k * 6.0, k.isOdd ? 320 : 326, 1, k.isOdd ? 12 : 6), Paint()..color = const Color(0xff2a2216));
+          c.drawRect(
+            Rect.fromLTWH(220 + k * 6.0, k.isOdd ? 320 : 326, 1, k.isOdd ? 12 : 6),
+            Paint()..color = const Color(0xff2a2216),
+          );
         }
         final needle = 220 + ((on ? world.t * 3 : 0) % 54);
         c.drawRect(Rect.fromLTWH(needle.floorToDouble(), 308, 2, 28), Paint()..color = const Color(0xffe0543f));
@@ -136,6 +152,83 @@ class ScenePainter extends CustomPainter {
     _povParticles(c);
   }
 
+  /// 고양이 간식 그릇. [k]는 픽셀 크기.
+  void _treatBowl(Canvas c, Offset at, double k) {
+    void r(double x, double y, double w, double h, int col) =>
+        c.drawRect(Rect.fromLTWH(at.dx + x * k, at.dy + y * k, w * k, h * k), Paint()..color = Color(col));
+    r(0, 2, 10, 3, 0xff5d6bd0);
+    r(1, 5, 8, 1, 0xff3f4aa0);
+    r(1, 1, 8, 1, 0xffc9772f);
+    r(2, 0, 2, 1, 0xffe8a35a);
+    r(5, 0, 2, 1, 0xffd6894a);
+    r(3, 3, 4, 1, 0xff9aa8ff);
+  }
+
+  /// 책상 위에 산 장비를 그린다.
+  void _deskGear(Canvas c) {
+    final g = world.gear;
+    final p = Paint();
+    void r(double x, double y, double w, double h, int col) {
+      p.color = Color(col);
+      c.drawRect(Rect.fromLTWH(x, y, w, h), p);
+    }
+
+    if (g.contains('dualmonitor')) {
+      // 왼쪽 가장자리의 세로 모니터
+      r(0, 132, 40, 222, 0xff25252e);
+      r(0, 140, 33, 206, 0xff16202e);
+      const cols = [0xff7fd1b9, 0xfff2c879, 0xff9aa8ff, 0xffe58a9a, 0xffb9c2dd];
+      for (var i = 0; i < 22; i++) {
+        final w = 6.0 + (i * 7 % 17);
+        r(4 + (i % 3) * 3.0, 148 + i * 9.0, w, 3, cols[i % 5]);
+      }
+      r(14, 354, 10, 16, 0xff25252e);
+      r(2, 368, 34, 6, 0xff1c1c24);
+    }
+    if (g.contains('keyboard')) {
+      // 알록달록 키캡 기계식 키보드
+      r(56, 446, 250, 102, 0xff2f2f38);
+      r(56, 540, 250, 8, 0xff22222a);
+      const caps = [0xfff6eedd, 0xfff6eedd, 0xfff2c879, 0xfff6eedd, 0xff9aa8ff, 0xfff6eedd, 0xffe58a9a];
+      for (var row = 0; row < 4; row++) {
+        for (var k = 0; k < 13; k++) {
+          final x = 64 + k * 18.0 + (row == 3 ? 4 : 0);
+          final y = 452 + row * 20.0;
+          r(x, y + 12, 15, 4, 0xff1a1a20);
+          r(x, y, 15, 13, caps[(row * 5 + k * 3) % caps.length]);
+        }
+      }
+      r(112, 532, 136, 10, 0xfff6eedd);
+      r(64, 532, 40, 10, 0xff7fd1b9);
+      r(256, 532, 40, 10, 0xffe58a9a);
+    }
+    if (g.contains('beans')) {
+      // 원두 봉지
+      r(92, 382, 34, 58, 0xff8a5a3c);
+      r(92, 382, 34, 8, 0xff6b3f2a);
+      r(98, 402, 22, 16, 0xfff3ede1);
+      r(104, 406, 10, 8, 0xff6b3f2a);
+    }
+    if (g.contains('headphones')) {
+      // 책상 앞쪽에 놓인 헤드폰 (둥근 머리띠)
+      const band = 0xff3b3c45;
+      r(52, 584, 56, 6, band);
+      r(40, 588, 14, 6, band);
+      r(106, 588, 14, 6, band);
+      r(32, 594, 10, 10, band);
+      r(118, 594, 10, 10, band);
+      r(26, 604, 10, 14, band);
+      r(124, 604, 10, 14, band);
+      for (final x in const [14.0, 116.0]) {
+        r(x + 4, 616, 22, 4, 0xffe58a9a);
+        r(x, 620, 30, 30, 0xffe58a9a);
+        r(x + 4, 650, 22, 4, 0xffc06f80);
+        r(x + 6, 624, 18, 22, 0xffc06f80);
+        r(x + 2, 622, 4, 10, 0xfff4b3bf);
+      }
+    }
+  }
+
   void _povParticles(Canvas c) {
     for (final p in world.povParticles) {
       final a = (1 - p.age / p.life).clamp(0.0, 1.0);
@@ -146,11 +239,19 @@ class ScenePainter extends CustomPainter {
           _pattern(c, _note, p.pos, const Color(0xfffff1b8).withValues(alpha: a), scale: 3);
         case 'steam':
           final r = 3 + p.age * 4;
-          c.drawRect(Rect.fromLTWH(p.pos.dx.floorToDouble(), p.pos.dy.floorToDouble(), r.floorToDouble(), r.floorToDouble()),
-              Paint()..color = const Color(0xffffffff).withValues(alpha: a * .45));
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx.floorToDouble(), p.pos.dy.floorToDouble(), r.floorToDouble(), r.floorToDouble()),
+            Paint()..color = const Color(0xffffffff).withValues(alpha: a * .45),
+          );
         default:
-          c.drawRect(Rect.fromLTWH(p.pos.dx, p.pos.dy, 4, 4), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a));
-          c.drawRect(Rect.fromLTWH(p.pos.dx - 2, p.pos.dy + 1, 8, 2), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a * .6));
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx, p.pos.dy, 4, 4),
+            Paint()..color = const Color(0xfffff3a0).withValues(alpha: a),
+          );
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx - 2, p.pos.dy + 1, 8, 2),
+            Paint()..color = const Color(0xfffff3a0).withValues(alpha: a * .6),
+          );
       }
     }
   }
@@ -180,8 +281,7 @@ class ScenePainter extends CustomPainter {
 
   List<Color> _skyColors(double minute) {
     final h = minute / 60;
-    List<Color> mix(List<Color> a, List<Color> b, double t) =>
-        [Color.lerp(a[0], b[0], t)!, Color.lerp(a[1], b[1], t)!];
+    List<Color> mix(List<Color> a, List<Color> b, double t) => [Color.lerp(a[0], b[0], t)!, Color.lerp(a[1], b[1], t)!];
     if (h < 6) return _night;
     if (h < 7.5) return mix(_night, _dawn, (h - 6) / 1.5);
     if (h < 10) return mix(_dawn, _day, (h - 7.5) / 2.5);
@@ -201,8 +301,10 @@ class ScenePainter extends CustomPainter {
     const bands = 12;
     for (var i = 0; i < bands; i++) {
       final t = i / (bands - 1);
-      c.drawRect(Rect.fromLTWH(g.left, g.top + g.height * i / bands, g.width, g.height / bands + 1),
-          Paint()..color = Color.lerp(cols[0], cols[1], t)!);
+      c.drawRect(
+        Rect.fromLTWH(g.left, g.top + g.height * i / bands, g.width, g.height / bands + 1),
+        Paint()..color = Color.lerp(cols[0], cols[1], t)!,
+      );
     }
     // 먼 빌딩
     final far = Color.lerp(const Color(0xff1b2140), const Color(0xff7d8ca0), light)!;
@@ -262,8 +364,17 @@ class ScenePainter extends CustomPainter {
     c.restore();
   }
 
-  void _buildings(Canvas c, Rect g, int seed, Color col, double minH, double maxH, double light, double depth,
-      {double wScale = 1}) {
+  void _buildings(
+    Canvas c,
+    Rect g,
+    int seed,
+    Color col,
+    double minH,
+    double maxH,
+    double light,
+    double depth, {
+    double wScale = 1,
+  }) {
     final r = Random(seed);
     var x = g.left - 4;
     final win = Paint();
@@ -291,7 +402,13 @@ class ScenePainter extends CustomPainter {
 
   // ───────── 모니터 ─────────
 
-  static const _codeColors = [Color(0xff7fd1b9), Color(0xfff2c879), Color(0xff9aa8ff), Color(0xffe58a9a), Color(0xffd8dee9)];
+  static const _codeColors = [
+    Color(0xff7fd1b9),
+    Color(0xfff2c879),
+    Color(0xff9aa8ff),
+    Color(0xffe58a9a),
+    Color(0xffd8dee9),
+  ];
 
   /// 가까이 본 모니터: 코드가 흐르는 큰 화면.
   void _bigScreen(Canvas c, Rect r) {
@@ -371,7 +488,12 @@ class ScenePainter extends CustomPainter {
   void _sprite(Canvas c, String name, Offset feet, {bool flip = false, double alpha = 1}) {
     final src = art.frames[name];
     if (src == null) return;
-    final dst = Rect.fromLTWH((feet.dx - src.width / 2).roundToDouble(), (feet.dy - src.height).roundToDouble(), src.width, src.height);
+    final dst = Rect.fromLTWH(
+      (feet.dx - src.width / 2).roundToDouble(),
+      (feet.dy - src.height).roundToDouble(),
+      src.width,
+      src.height,
+    );
     final p = Paint()
       ..filterQuality = FilterQuality.none
       ..isAntiAlias = false;
@@ -398,45 +520,62 @@ class ScenePainter extends CustomPainter {
     final w = world;
     const chairFeet = Offset(112, 306);
     // 의자
-    draws.add((chairFeet.dy, () {
-      if (w.pose == Pose.desk) {
-        _sprite(c, w.frame().$1, const Offset(112, 286));
-      }
-      _shadow(c, chairFeet, 28);
-      _sprite(c, 'chair', chairFeet + const Offset(0, 1));
-    }));
+    draws.add((
+      chairFeet.dy,
+      () {
+        if (w.pose == Pose.desk) {
+          _sprite(c, w.frame().$1, const Offset(112, 286));
+        }
+        _shadow(c, chairFeet, 28);
+        _sprite(c, 'chair', chairFeet + const Offset(0, 1));
+      },
+    ));
     // 고양이
-    draws.add((w.cat.dy, () {
-      final tail = (w.t * 1.6).floor().isEven;
-      final name = w.catAwake ? (tail ? 'cat_sit0' : 'cat_sit1') : ((w.t * .8).floor().isEven ? 'cat_loaf0' : 'cat_loaf1');
-      _sprite(c, name, w.cat);
-    }));
+    draws.add((
+      w.cat.dy,
+      () {
+        final tail = (w.t * 1.6).floor().isEven;
+        final name = w.catAwake
+            ? (tail ? 'cat_sit0' : 'cat_sit1')
+            : ((w.t * .8).floor().isEven ? 'cat_loaf0' : 'cat_loaf1');
+        _sprite(c, name, w.cat);
+      },
+    ));
     // 산 소품
     for (final e in w.decor.entries) {
       final item = decorById(e.key);
       if (item.wall) continue;
-      draws.add((e.value.dy, () {
-        paintDecor(c, e.key, e.value, w.t, musicOn: w.musicOn);
-        if (w.decorating) _outline(c, item.rectAt(e.value).inflate(3), w.dragging == e.key);
-      }));
+      draws.add((
+        e.value.dy,
+        () {
+          paintDecor(c, e.key, e.value, w.t, musicOn: w.musicOn);
+          if (w.decorating) _outline(c, item.rectAt(e.value).inflate(3), w.dragging == e.key);
+        },
+      ));
     }
     // 플레이어
     if (w.pose != Pose.desk && w.pose != Pose.out) {
       if (w.pose == Pose.sleep) {
-        draws.add((600, () {
-          // 이불 속 몸
-          final body = Paint()..color = const Color(0xff2f7f7a);
-          c.drawRect(const Rect.fromLTRB(30, 600, 112, 640), body);
-          c.drawRect(const Rect.fromLTRB(34, 598, 108, 600), Paint()..color = const Color(0xff4aa39c));
-          _sprite(c, 'sleep', const Offset(70, 598));
-        }));
+        draws.add((
+          600,
+          () {
+            // 이불 속 몸
+            final body = Paint()..color = const Color(0xff2f7f7a);
+            c.drawRect(const Rect.fromLTRB(30, 600, 112, 640), body);
+            c.drawRect(const Rect.fromLTRB(34, 598, 108, 600), Paint()..color = const Color(0xff4aa39c));
+            _sprite(c, 'sleep', const Offset(70, 598));
+          },
+        ));
       } else {
-        draws.add((w.player.dy, () {
-          final f = w.frame();
-          _shadow(c, w.player, 22);
-          final bob = w.pose == Pose.walk && (w.walkPhase.floor() % 2 == 1) ? -1.0 : 0.0;
-          _sprite(c, f.$1, w.player + Offset(0, bob), flip: f.$2);
-        }));
+        draws.add((
+          w.player.dy,
+          () {
+            final f = w.frame();
+            _shadow(c, w.player, 22);
+            final bob = w.pose == Pose.walk && (w.walkPhase.floor() % 2 == 1) ? -1.0 : 0.0;
+            _sprite(c, f.$1, w.player + Offset(0, bob), flip: f.$2);
+          },
+        ));
       }
     }
     draws.sort((a, b) => a.$1.compareTo(b.$1));
@@ -471,16 +610,22 @@ class ScenePainter extends CustomPainter {
       c.drawRect(Offset.zero & const Size(360, 720), Paint()..color = const Color(0x0f4060a0));
       return;
     }
-    c.drawRect(Offset.zero & const Size(360, 720),
-        Paint()..color = const Color(0xff141836).withValues(alpha: .52 * dark + .06));
+    c.drawRect(
+      Offset.zero & const Size(360, 720),
+      Paint()..color = const Color(0xff141836).withValues(alpha: .52 * dark + .06),
+    );
   }
 
   void _glow(Canvas c, Offset at, double radius, Color color, double strength) {
     if (strength <= 0.01) return;
     final shader = ui.Gradient.radial(at, radius, [color.withValues(alpha: strength), color.withValues(alpha: 0)]);
-    c.drawCircle(at, radius, Paint()
-      ..shader = shader
-      ..blendMode = BlendMode.plus);
+    c.drawCircle(
+      at,
+      radius,
+      Paint()
+        ..shader = shader
+        ..blendMode = BlendMode.plus,
+    );
   }
 
   void _glows(Canvas c, double light) {
@@ -502,8 +647,12 @@ class ScenePainter extends CustomPainter {
     // 창으로 들어오는 빛
     _glow(c, const Offset(107, 150), 120, const Color(0xffbcd0ff), .16 * light);
     // 화면이 너무 다 보이지 않게 가장자리를 살짝 어둡게
-    final vignette = ui.Gradient.radial(const Offset(180, 380), 420,
-        [const Color(0x00000000), const Color(0x00000000), const Color(0x55000000)], [0, .6, 1]);
+    final vignette = ui.Gradient.radial(
+      const Offset(180, 380),
+      420,
+      [const Color(0x00000000), const Color(0x00000000), const Color(0x55000000)],
+      [0, .6, 1],
+    );
     c.drawRect(Offset.zero & const Size(360, 720), Paint()..shader = vignette);
   }
 
@@ -518,7 +667,10 @@ class ScenePainter extends CustomPainter {
     for (var y = 0; y < rows.length; y++) {
       for (var x = 0; x < rows[y].length; x++) {
         if (rows[y][x] == '#') {
-          c.drawRect(Rect.fromLTWH(at.dx.roundToDouble() + x * scale, at.dy.roundToDouble() + y * scale, scale, scale), p);
+          c.drawRect(
+            Rect.fromLTWH(at.dx.roundToDouble() + x * scale, at.dy.roundToDouble() + y * scale, scale, scale),
+            p,
+          );
         }
       }
     }
@@ -536,10 +688,19 @@ class ScenePainter extends CustomPainter {
           _pattern(c, _z, p.pos, const Color(0xffdfe7ff).withValues(alpha: a));
         case 'steam':
           final r = 1 + p.age * 1.5;
-          c.drawRect(Rect.fromLTWH(p.pos.dx, p.pos.dy, r, r), Paint()..color = const Color(0xffffffff).withValues(alpha: a * .5));
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx, p.pos.dy, r, r),
+            Paint()..color = const Color(0xffffffff).withValues(alpha: a * .5),
+          );
         default:
-          c.drawRect(Rect.fromLTWH(p.pos.dx, p.pos.dy, 2, 2), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a));
-          c.drawRect(Rect.fromLTWH(p.pos.dx - 1, p.pos.dy + .5, 4, 1), Paint()..color = const Color(0xfffff3a0).withValues(alpha: a * .6));
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx, p.pos.dy, 2, 2),
+            Paint()..color = const Color(0xfffff3a0).withValues(alpha: a),
+          );
+          c.drawRect(
+            Rect.fromLTWH(p.pos.dx - 1, p.pos.dy + .5, 4, 1),
+            Paint()..color = const Color(0xfffff3a0).withValues(alpha: a * .6),
+          );
       }
     }
   }

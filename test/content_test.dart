@@ -62,16 +62,20 @@ void main() {
         }
         expect(p.tables, contains(p.target.from));
         if (p.target.join != null) {
-          expect(p.joins.map((j) => '${j.table}${j.left}${j.right}'),
-              contains('${p.target.join!.table}${p.target.join!.left}${p.target.join!.right}'));
+          expect(
+            p.joins.map((j) => '${j.table}${j.left}${j.right}'),
+            contains('${p.target.join!.table}${p.target.join!.left}${p.target.join!.right}'),
+          );
         }
         if (p.target.where != null) {
           expect(p.wheres.map((w) => w.sql), contains(p.target.where!.sql));
         }
         if (p.target.groupBy != null) expect(p.groups, contains(p.target.groupBy));
         if (p.target.orderBy != null) {
-          expect(p.orders.map((o) => '${o.column}${o.desc}'),
-              contains('${p.target.orderBy!.column}${p.target.orderBy!.desc}'));
+          expect(
+            p.orders.map((o) => '${o.column}${o.desc}'),
+            contains('${p.target.orderBy!.column}${p.target.orderBy!.desc}'),
+          );
         }
       });
     }

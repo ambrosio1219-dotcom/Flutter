@@ -40,18 +40,23 @@ void main() {
     tester.view.physicalSize = const Size(720, 1440);
     tester.view.devicePixelRatio = 2;
     final key = GlobalKey();
-    final minute = int.tryParse(Platform.environment['SHOT_MINUTE'] ?? '') ;
+    final minute = int.tryParse(Platform.environment['SHOT_MINUTE'] ?? '');
     final p = Progress();
     if (minute != null) {
       p.minute = minute;
       p.seenIntro = true;
     }
-    await tester.pumpWidget(WidgetsApp(
-      color: const Color(0xff000000),
-      textStyle: const TextStyle(fontFamily: 'Galmuri'),
-      pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
-      home: RepaintBoundary(key: key, child: GameScreen(audio: false, persist: false, initial: p)),
-    ));
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xff000000),
+        textStyle: const TextStyle(fontFamily: 'Galmuri'),
+        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
+        home: RepaintBoundary(
+          key: key,
+          child: GameScreen(audio: false, persist: false, initial: p),
+        ),
+      ),
+    );
     // 그림 읽기 기다리기
     for (var i = 0; i < 20; i++) {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
@@ -106,8 +111,9 @@ void main() {
     final heart = <Offset>[];
     for (var i = 0; i <= 40; i++) {
       final t = i / 40 * 2 * pi;
-      heart.add(Offset(90 + 16 * pow(sin(t), 3).toDouble(),
-          120 - (13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t))));
+      heart.add(
+        Offset(90 + 16 * pow(sin(t), 3).toDouble(), 120 - (13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t))),
+      );
     }
     await stroke(heart);
     await stroke([const Offset(124, 104), const Offset(124, 136)]);
@@ -142,6 +148,9 @@ void main() {
     await shoot(tester, key, 'zoom_desk');
     await wait(1.8);
     await shoot(tester, key, 'desk');
+    await tester.tap(find.text('학습 나무'));
+    await wait(.5);
+    await shoot(tester, key, 'learn');
     await tester.tap(find.textContaining('마지막 점수').first);
     await wait(1);
     await tester.tap(find.text('last = scores[3]'));
@@ -154,7 +163,9 @@ void main() {
     await shoot(tester, key, 'bug_done');
     await tester.tap(find.text('[ 뒤로 ]'));
     await wait(.5);
-    await tester.tap(find.text('팀원 명단').hitTestable().evaluate().isEmpty ? find.byType(GameScreen) : find.text('팀원 명단'));
+    await tester.tap(
+      find.text('팀원 명단').hitTestable().evaluate().isEmpty ? find.byType(GameScreen) : find.text('팀원 명단'),
+    );
     await wait(.5);
     state.openProblemForTest('sql_join');
     await wait(.5);
@@ -163,6 +174,57 @@ void main() {
     await tester.tap(find.text('bugs').first);
     await wait(.3);
     await shoot(tester, key, 'sql');
+    // 모니터 앱 둘러보기
+    await tester.tap(find.text('[ 뒤로 ]'));
+    await wait(.5);
+    await tester.tap(find.text('바탕화면'));
+    await wait(.5);
+    p.money = 200;
+    Future<void> app(String name, String shotName, [Future<void> Function()? inside]) async {
+      await tester.tap(find.text(name));
+      await wait(.6);
+      if (inside != null) await inside();
+      await shoot(tester, key, shotName);
+      if (find.text('[ 닫기 ]').evaluate().isNotEmpty) {
+        await tester.tap(find.text('[ 닫기 ]'));
+        await wait(.4);
+      }
+    }
+
+    await app('외주 게시판', 'mon_jobs');
+    await tester.tap(find.text('외주 게시판'));
+    await wait(.4);
+    await tester.tap(find.text('맡기').first);
+    await wait(.5);
+    await shoot(tester, key, 'mon_job_problem');
+    await tester.tap(find.text('[ 뒤로 ]'));
+    await wait(.4);
+    await tester.tap(find.text('[ 닫기 ]'));
+    await wait(.4);
+    await app('민지 선배', 'mon_chat', () async {
+      await tester.tap(find.text('돈 벌 방법 있어요?'));
+      await wait(2.5);
+    });
+    await app('코드 리뷰', 'mon_review', () async {
+      await tester.tap(find.textContaining('#1 ').first);
+      await wait(.4);
+      await shoot(tester, key, 'mon_review_code');
+      await tester.tap(find.textContaining('db.query').first);
+      await wait(.2);
+      await tester.tap(find.text('리뷰 제출'));
+      await wait(.6);
+    });
+    await app('모의 면접', 'mon_interview', () async {
+      await tester.tap(find.text('면접 시작'));
+      await wait(.4);
+    });
+    await app('일기장', 'mon_diary');
+    await app('데브몰', 'mon_shop', () async {
+      await tester.tap(find.text('사기').first);
+      await wait(.6);
+    });
+    await app('업적', 'mon_awards');
+    await shoot(tester, key, 'mon_desktop');
     state.closePanelForTest();
     await wait(2);
     await room(const Offset(222, 250));

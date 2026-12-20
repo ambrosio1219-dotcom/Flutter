@@ -50,7 +50,13 @@ class RoomLayout {
 
   /// 소품을 이 자리에 둘 수 있는지. 가구 위나 물건 앞 서는 자리는 안 된다.
   static bool canPlace(Rect footprint) {
-    for (final pt in [footprint.bottomLeft, footprint.bottomRight, footprint.topLeft, footprint.topRight, footprint.center]) {
+    for (final pt in [
+      footprint.bottomLeft,
+      footprint.bottomRight,
+      footprint.topLeft,
+      footprint.topRight,
+      footprint.center,
+    ]) {
       if (!walkable(pt.dx, pt.dy, withDecor: false)) return false;
     }
     for (final h in hotspots) {
@@ -60,8 +66,7 @@ class RoomLayout {
   }
 
   static Offset clampToFloor(Offset p) {
-    var q = Offset(p.dx.clamp(floor.left + 1, floor.right - 1),
-        p.dy.clamp(floor.top + 1, floor.bottom - 1));
+    var q = Offset(p.dx.clamp(floor.left + 1, floor.right - 1), p.dy.clamp(floor.top + 1, floor.bottom - 1));
     if (walkable(q.dx, q.dy)) return q;
     // 가장 가까운 걸을 수 있는 칸 찾기
     Offset best = const Offset(180, 360);
@@ -123,10 +128,10 @@ class PathFinder {
   static void reset() => _open = null;
 
   static List<bool> get open => _open ??= List.generate(cols * rows, (i) {
-        final x = (i % cols) * cell + cell / 2;
-        final y = (i ~/ cols) * cell + cell / 2;
-        return RoomLayout.walkable(x, y);
-      });
+    final x = (i % cols) * cell + cell / 2;
+    final y = (i ~/ cols) * cell + cell / 2;
+    return RoomLayout.walkable(x, y);
+  });
 
   static int _idx(Offset p) {
     final c = (p.dx / cell).floor().clamp(0, cols - 1);
@@ -159,7 +164,16 @@ class PathFinder {
       if (cur == goal) break;
       openSet.remove(cur);
       final cx = cur % cols, cy = cur ~/ cols;
-      for (final d in const [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      for (final d in const [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ]) {
         final nx = cx + d[0], ny = cy + d[1];
         if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
         final n = ny * cols + nx;

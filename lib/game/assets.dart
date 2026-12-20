@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -19,6 +20,54 @@ class GameArt {
   final Map<String, ui.Rect> frames;
 
   static GameArt? _cache;
+
+  /// 방 단계마다 바꿔 칠하는 색 (원래 색 → 새 색).
+  static const roomSwaps = <int, Map<int, int>>{
+    1: {
+      // 차분한 초록 벽지
+      0x76657f: 0x6f8574, 0x6a5a73: 0x637867, 0x82718a: 0x7c9281, 0x54455d: 0x4c5e51, 0x3f3346: 0x37463c,
+    },
+    2: {
+      // 크림색 벽과 밝은 원목 마루
+      0x76657f: 0x9c8a74, 0x6a5a73: 0x8f7d67, 0x82718a: 0xa99781, 0x54455d: 0x77654f, 0x3f3346: 0x54473a,
+      0x94674c: 0xb08156, 0x8c6046: 0xa7774f, 0x875c43: 0xa07249,
+    },
+  };
+
+  final Map<int, (ui.Image, ui.Image, Map<String, ui.Image>)> _levels = {};
+
+  ui.Image roomAt(int lv) => _levels[lv]?.$1 ?? room;
+  ui.Image guitarGoneAt(int lv) => _levels[lv]?.$2 ?? guitarGone;
+  ui.Image? povAt(String id, int lv) => _levels[lv]?.$3[id] ?? pov[id];
+
+  /// 방 단계 그림을 미리 만들어 둔다 (한 번만).
+  Future<void> prepareLevel(int lv) async {
+    final map = roomSwaps[lv];
+    if (map == null || _levels.containsKey(lv)) return;
+    final r = await _swap(room, map);
+    final g = await _swap(guitarGone, map);
+    final pv = <String, ui.Image>{};
+    for (final e in pov.entries) {
+      pv[e.key] = await _swap(e.value, map);
+    }
+    _levels[lv] = (r, g, pv);
+  }
+
+  static Future<ui.Image> _swap(ui.Image src, Map<int, int> map) async {
+    final data = await src.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final px = Uint8List.fromList(data!.buffer.asUint8List());
+    for (var i = 0; i < px.length; i += 4) {
+      if (px[i + 3] == 0) continue;
+      final to = map[(px[i] << 16) | (px[i + 1] << 8) | px[i + 2]];
+      if (to == null) continue;
+      px[i] = (to >> 16) & 0xff;
+      px[i + 1] = (to >> 8) & 0xff;
+      px[i + 2] = to & 0xff;
+    }
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(px, src.width, src.height, ui.PixelFormat.rgba8888, done.complete);
+    return done.future;
+  }
 
   static Future<GameArt> load([AssetBundle? bundle]) async {
     if (_cache != null) return _cache!;

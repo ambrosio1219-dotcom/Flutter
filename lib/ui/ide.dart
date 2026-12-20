@@ -23,25 +23,32 @@ class IdeWindow extends StatelessWidget {
               height: 22,
               color: Pal.ideLine,
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(children: [
-                Container(width: 6, height: 6, color: Pal.coral),
-                const SizedBox(width: 3),
-                Container(width: 6, height: 6, color: Pal.yellow),
-                const SizedBox(width: 3),
-                Container(width: 6, height: 6, color: Pal.green),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(10, color: Pal.ideDim)),
-                ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onClose,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: Text('[ $closeLabel ]', style: mono(10, color: Pal.yellow)),
+              child: Row(
+                children: [
+                  Container(width: 6, height: 6, color: Pal.coral),
+                  const SizedBox(width: 3),
+                  Container(width: 6, height: 6, color: Pal.yellow),
+                  const SizedBox(width: 3),
+                  Container(width: 6, height: 6, color: Pal.green),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mono(10, color: Pal.ideDim),
+                    ),
                   ),
-                ),
-              ]),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onClose,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Text('[ $closeLabel ]', style: mono(10, color: Pal.yellow)),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(child: child),
           ],
@@ -85,11 +92,18 @@ class TermButton extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(color: Pal.ideLine, border: Border(left: BorderSide(color: color, width: 3))),
-        child: Row(children: [
-          Expanded(child: Text(label, style: px(12, color: onTap == null ? Pal.ideDim : Pal.ideText, bold: true))),
-          if (sub != null) Text(sub!, style: mono(10, color: Pal.ideDim)),
-        ]),
+        decoration: BoxDecoration(
+          color: Pal.ideLine,
+          border: Border(left: BorderSide(color: color, width: 3)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label, style: px(12, color: onTap == null ? Pal.ideDim : Pal.ideText, bold: true)),
+            ),
+            if (sub != null) Text(sub!, style: mono(10, color: Pal.ideDim)),
+          ],
+        ),
       ),
     );
   }
@@ -105,18 +119,21 @@ class SeniorSays extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        PixelFace(cat ? catFace : seniorFace, cat ? catColors : seniorColors, scale: 2),
-        const SizedBox(width: 6),
-        Expanded(
-          child: PixelBox(
-            fill: cat ? const Color(0xffe8e4f2) : Pal.paper,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            shadow: false,
-            child: Text(text, style: px(11)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PixelFace(cat ? catFace : seniorFace, cat ? catColors : seniorColors, scale: 2),
+          const SizedBox(width: 6),
+          Expanded(
+            child: PixelBox(
+              fill: cat ? const Color(0xffe8e4f2) : Pal.paper,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              shadow: false,
+              child: Text(text, style: px(11)),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

@@ -38,20 +38,25 @@ class _SettingsViewState extends State<SettingsView> {
     return PixelBox(
       fill: Pal.paper,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Text('설정', style: px(16, bold: true)),
-          const Spacer(),
-          PixelButton(label: '닫기', onTap: widget.onClose, size: 11),
-        ]),
-        const SizedBox(height: 6),
-        Container(height: 2, color: Pal.ink),
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: credits ? _credits() : _main()),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('설정', style: px(16, bold: true)),
+              const Spacer(),
+              PixelButton(label: '닫기', onTap: widget.onClose, size: 11),
+            ],
           ),
-        ),
-      ]),
+          const SizedBox(height: 6),
+          Container(height: 2, color: Pal.ink),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: credits ? _credits() : _main()),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -89,22 +94,26 @@ class _SettingsViewState extends State<SettingsView> {
       ]),
       _head('기타'),
       const SizedBox(height: 4),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        PixelButton(label: '만든 사람과 음악', onTap: () => setState(() => credits = true), size: 11, fill: Pal.paperDark),
-        PixelButton(
-          label: confirmReset ? '정말 지울까요? 한 번 더' : '처음부터 다시 하기',
-          onTap: () {
-            if (!confirmReset) {
-              setState(() => confirmReset = true);
-            } else {
-              setState(() => confirmReset = false);
-              widget.onReset();
-            }
-          },
-          size: 11,
-          fill: confirmReset ? Pal.coral : Pal.paperDark,
-        ),
-      ]),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          PixelButton(label: '만든 사람과 음악', onTap: () => setState(() => credits = true), size: 11, fill: Pal.paperDark),
+          PixelButton(
+            label: confirmReset ? '정말 지울까요? 한 번 더' : '처음부터 다시 하기',
+            onTap: () {
+              if (!confirmReset) {
+                setState(() => confirmReset = true);
+              } else {
+                setState(() => confirmReset = false);
+                widget.onReset();
+              }
+            },
+            size: 11,
+            fill: confirmReset ? Pal.coral : Pal.paperDark,
+          ),
+        ],
+      ),
       if (confirmReset)
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -116,19 +125,24 @@ class _SettingsViewState extends State<SettingsView> {
 
   List<Widget> _credits() {
     Widget line(String a, String b) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a, style: px(11, bold: true)),
-            Text(b, style: px(10, color: Pal.inkSoft)),
-          ]),
-        );
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(a, style: px(11, bold: true)),
+          Text(b, style: px(10, color: Pal.inkSoft)),
+        ],
+      ),
+    );
     return [
       const SizedBox(height: 8),
-      Row(children: [
-        Text('만든 사람과 음악', style: px(13, bold: true)),
-        const Spacer(),
-        PixelButton(label: '돌아가기', onTap: () => setState(() => credits = false), size: 10, fill: Pal.paperDark),
-      ]),
+      Row(
+        children: [
+          Text('만든 사람과 음악', style: px(13, bold: true)),
+          const Spacer(),
+          PixelButton(label: '돌아가기', onTap: () => setState(() => credits = false), size: 10, fill: Pal.paperDark),
+        ],
+      ),
       const SizedBox(height: 8),
       line('기획 · 플레이 테스트', '하지석'),
       line('음악 「Waves」「Summer Wind」', 'HoliznaCC0 · CC0 (Free Music Archive)'),
@@ -139,19 +153,26 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   Widget _head(String t) => Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 2),
-        child: Text(t, style: px(12, bold: true, color: Pal.teal)),
-      );
+    padding: const EdgeInsets.only(top: 10, bottom: 2),
+    child: Text(t, style: px(12, bold: true, color: Pal.teal)),
+  );
 
   Widget _row(String label, List<Widget> chips, {String? note}) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: px(11)),
-        const SizedBox(height: 3),
-        Wrap(spacing: 5, runSpacing: 5, children: chips),
-        if (note != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(note, style: px(9, color: Pal.inkSoft))),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: px(11)),
+          const SizedBox(height: 3),
+          Wrap(spacing: 5, runSpacing: 5, children: chips),
+          if (note != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(note, style: px(9, color: Pal.inkSoft)),
+            ),
+        ],
+      ),
     );
   }
 

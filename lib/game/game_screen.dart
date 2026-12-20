@@ -6,13 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../audio/sound.dart';
+import '../ai/generator.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
 import '../model/settings.dart';
 import '../ui/settings_view.dart';
 import '../model/store.dart';
-import '../ui/desk_hub.dart';
-import '../ui/ide.dart';
+import '../ai/diary.dart';
+import '../ui/monitor.dart';
+import 'economy.dart';
 import '../ui/learn_views.dart';
 import '../ui/notebook.dart';
 import 'decor.dart';
@@ -58,6 +60,16 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   bool started = false;
   double clock = DayClock.startMinute.toDouble();
   Panel panel = Panel.none;
+
+  /// 모니터에서 열린 앱 (null 이면 바탕화면).
+  String? monitorApp;
+
+  /// 지금 풀고 있는 외주 의뢰.
+  Job? activeJob;
+
+  /// 잠깐 떠오르는 업적 알림.
+  String? toast;
+  double toastLeft = 0;
   Problem? problem;
   Concept? concept;
   String? menuFor;
@@ -68,7 +80,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   double fadeTarget = 0;
   double saveIn = 20;
   int coffeeToday = 0;
-  bool petInspiredToday = false;
+  int petInspiredToday = 0;
   bool duckToday = false;
   final Set<String> visited = {};
   String? careerUp;
@@ -113,6 +125,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _applySettings();
       world.decor = p.decor;
       _applyFootprints();
+      _prepareRoom();
       if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
       clock = p.minute.toDouble();
       world.startPose(Pose.desk); // 첫 화면: 책상에서 코딩 중
@@ -148,6 +161,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _last = elapsed;
     if (art == null) return;
     world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
+    world.gear = p.owned;
+    world.roomLevel = p.roomLevel;
     world.update(dt);
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
@@ -165,6 +180,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           a.done();
           setState(() {});
         }
+      }
+      if (toastLeft > 0) {
+        toastLeft -= dt;
+        if (toastLeft <= 0) setState(() => toast = null);
       }
       if (thoughtLeft > 0) {
         thoughtLeft -= dt;
@@ -267,7 +286,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _applyFootprints();
       clock = p.minute.toDouble();
       coffeeToday = 0;
-      petInspiredToday = false;
+      petInspiredToday = 0;
       duckToday = false;
       visited.clear();
       panel = Panel.none;
@@ -293,7 +312,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     Sound.i.start();
     final income = p.idleIncome(DateTime.now().millisecondsSinceEpoch);
     if (income > 0) {
-      p.money += income;
+      p.earn(income);
       _say('없는 동안 사이드 프로젝트가 $income코인을 벌었어요.', seconds: 4);
     } else if (!p.seenIntro) {
       p.seenIntro = true;
@@ -423,7 +442,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   // ───────── 쉬는 활동 ─────────
 
   void _rest(int condition, {bool inspire = true}) {
-    p.changeCondition(condition);
+    p.changeCondition((condition * restBonus(p)).round());
     p.todayRest++;
     if (inspire) p.gainInspire();
   }
@@ -443,7 +462,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         p.changeCondition(-6);
         _say('오늘 $coffeeToday잔째... 심장이 두근거려요. 물을 마실까.');
       } else {
-        _rest(12);
+        _rest(12 + coffeeExtra(p));
+        p.log('coffee');
         _say(_pick(const ['따뜻하다. 머리가 맑아졌어요. 영감 +1', '원두 향이 좋아요. 영감 +1', '한 모금. 아까 막힌 부분이 떠올라요. 영감 +1']));
       }
       _save();
@@ -456,6 +476,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.startPose(Pose.guitar);
     Sound.i.play('guitar', volume: .6);
     p.guitarCount++;
+    p.log('guitar');
     _rest(10);
     _spend(30);
     _say('창밖 빗소리에 맞춰 코드를 짚어요. 영감 +1', seconds: 3.5);
@@ -475,6 +496,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       Sound.i.setRainVolume(1);
       _spend(90);
       _rest(25);
+      p.log('nap');
       _say('푹 잤다. 개운해요. 컨디션 +25');
       _save();
     });
@@ -497,6 +519,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.pose = Pose.idle;
       _spend(10);
       _rest(5);
+      p.log('rain');
       _say(_pick(const ['빗방울이 유리에 줄을 그어요. 영감 +1', '건너편 창문에도 누가 코딩하고 있나 봐요. 영감 +1', '빗소리를 듣다 보니 마음이 차분해졌어요. 영감 +1']));
     });
   }
@@ -517,6 +540,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(10);
     if (drew) {
       _rest(4);
+      p.doodles++;
+      p.log('doodle');
+      _checkAch();
       _say(_pick(const ['그림 너머로 비가 보여요. 영감 +1', '내일은 맑았으면. 영감 +1', '김이 걷히면 그림도 사라지겠죠. 영감 +1']));
     } else {
       _say('그냥 멍하니 보고 있었어요.');
@@ -573,9 +599,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       Sound.i.play('door', volume: .5);
       _spend(40);
       _rest(15);
+      p.log('walk');
       final r = world.rnd.nextInt(3);
       if (r == 0) {
-        p.money += 3;
+        p.earn(3);
         _say('우산 쓰고 한 바퀴. 편의점 쿠폰을 주웠어요. +3코인');
       } else if (r == 1) {
         _say('공원에서 민지 선배를 만났어요. "쉬는 것도 실력이야." 영감 +1');
@@ -600,9 +627,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.emitPov('heart', const Offset(150, 290), count: 3, spread: 70);
     Sound.i.play('purr');
     p.petCount++;
-    p.changeCondition(6);
-    if (!petInspiredToday) {
-      petInspiredToday = true;
+    p.changeCondition(6 + petExtra(p));
+    if (!p.todayLog.contains('pet|')) p.log('pet');
+    _checkAch();
+    if (petInspiredToday < catInspirePerDay(p)) {
+      petInspiredToday++;
       p.gainInspire();
       _say('골골골... 고양이가 눈을 감아요. 영감 +1');
     } else {
@@ -642,10 +671,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   void _nextMorning() {
+    p.diary[p.day] = writeDiary(p);
+    if (p.diary.length > 30) p.diary.remove(p.diary.keys.reduce(min));
     p.newDay(slept: sleptTonight);
+    monitorApp = null;
+    activeJob = null;
     clock = p.minute.toDouble();
     coffeeToday = 0;
-    petInspiredToday = false;
+    petInspiredToday = 0;
     duckToday = false;
     fadeTarget = 0;
     world.standUp();
@@ -664,13 +697,25 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   late final LearnHooks hooks = LearnHooks(
     progress: p,
     solved: _solved,
-    wrong: (prob) => p.wrong[prob.id] = (p.wrong[prob.id] ?? 0) + 1,
+    wrong: (prob) {
+      p.wrong[prob.id] = (p.wrong[prob.id] ?? 0) + 1;
+      if (!p.todayLog.contains('wrong|')) p.log('wrong');
+    },
     openConcept: (id) => setState(() {
       concept = conceptById(id);
       panel = Panel.concept;
     }),
     sfx: (n) => Sound.i.play(n, volume: .5),
     next: (prob) {
+      if (activeJob != null || ProblemGen.isGenerated(prob.id)) {
+        // 외주 문제를 끝내면 게시판으로 돌아간다.
+        setState(() {
+          activeJob = null;
+          panel = Panel.desk;
+          monitorApp = 'jobs';
+        });
+        return;
+      }
       final left = problemsOf(prob.trunk).where((x) => !p.solved.contains(x.id));
       if (left.isEmpty) {
         setState(() => panel = Panel.desk);
@@ -704,10 +749,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final first = !p.solved.contains(prob.id);
     final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) : 1;
     p.addStat(prob.stat, gain);
-    if (first) p.money += 3;
+    if (first) p.earn(3);
     p.solved.add(prob.id);
     p.todaySolved++;
-    p.changeCondition(-6);
+    p.changeCondition(-studyDrain(p));
+    final job = activeJob;
+    if (job != null && job.problem.id == prob.id && !p.jobsFinished.contains(job.seed)) {
+      final pay = jobPay(p, job);
+      p.earn(pay);
+      p.jobsFinished.add(job.seed);
+      p.jobsDone++;
+      p.log('job', job.client);
+      Sound.i.play('coin', volume: .5);
+      _toast('${job.client} 의뢰 완료! +$pay코인');
+    } else {
+      p.log('solve', prob.title);
+    }
+    _checkAch();
     _spend(10);
     world.emit('spark', RoomLayout.monitor.center, count: 8, spread: 40);
     if (p.career.title != before) careerUp = p.career.title;
@@ -743,9 +801,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _buyDecor(DecorItem item) {
     if (p.decor.containsKey(item.id) || p.money < item.price) return;
-    p.money -= item.price;
-    p.decor[item.id] = item.home;
+    buy(p, shopItem(item.id));
     Sound.i.play('coin', volume: .5);
+    _checkAch();
     _save();
     if (item.wall) {
       _closePanel();
@@ -865,7 +923,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _sideProject() {
     p.sideProject = min(10, p.sideProject + 1);
-    p.money += 5;
+    p.earn(5);
     p.addStat(Stat.front, 1);
     p.changeCondition(-8);
     _spend(60);
@@ -885,6 +943,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       panel = Panel.none;
       problem = null;
       concept = null;
+      monitorApp = null;
+      activeJob = null;
     });
     if (wasDesk && world.pose == Pose.desk) {
       world.standUp();
@@ -1001,13 +1061,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               ),
             ),
           if (!started) ..._title(),
-          if (started) _hud(),
+          if (started && !_inMonitor) _hud(),
           if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
           if (started && panel == Panel.none && !world.decorating) _bubble(),
           if (world.decorating) ..._decorBar(),
           if (world.doodling) ..._doodleBar(),
           if (started && panel == Panel.none && !world.doodling) _backButton(),
-          if (panel == Panel.desk || panel == Panel.problem || panel == Panel.concept) _ide(),
+          if (_inMonitor) _monitor(),
+          if (toast != null) _toastView(),
           if (panel == Panel.notebook)
             Positioned(
               left: 10,
@@ -1324,14 +1385,120 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     );
   }
 
-  Widget _ide() {
-    final Widget body;
-    String path;
+  /// 방 단계 그림을 만들어 둔다 (리모델링 뒤 바로 보이게).
+  void _prepareRoom() {
+    final a = art;
+    if (a == null || p.roomLevel == 0) return;
+    a.prepareLevel(p.roomLevel).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  bool get _inMonitor => panel == Panel.desk || panel == Panel.problem || panel == Panel.concept;
+
+  /// 새로 이룬 업적이 있으면 알림을 띄운다.
+  void _checkAch() {
+    final got = checkAchievements(p);
+    if (got.isEmpty) return;
+    for (final a in got) {
+      p.log('achieve', a.title);
+    }
+    Sound.i.play('ok', volume: .5);
+    _toast(
+      got.length == 1
+          ? '업적 「${got.first.title}」 +${got.first.reward}코인'
+          : '업적 ${got.length}개 달성! +${got.fold(0, (s, a) => s + a.reward)}코인',
+    );
+  }
+
+  void _toast(String text) {
+    setState(() {
+      toast = text;
+      toastLeft = 3.2;
+    });
+  }
+
+  Widget _toastView() {
+    return Positioned(
+      left: 30,
+      right: 30,
+      top: _inMonitor ? null : 8,
+      bottom: _inMonitor ? 84 : null,
+      child: IgnorePointer(
+        child: ValueListenableBuilder(
+          valueListenable: frame,
+          builder: (context, _, _) => Opacity(
+            opacity: toastLeft.clamp(0, .4) / .4,
+            child: PixelBox(
+              fill: const Color(0xfffbe7a1),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Text(toast ?? '', textAlign: TextAlign.center, style: px(12, bold: true)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  MonitorHooks get _monitorHooks => MonitorHooks(
+    progress: p,
+    clock: () => DayClock.format(clock.floor()),
+    openProblem: (prob) {
+      activeJob = null;
+      _openProblem(prob);
+    },
+    openJob: (job) {
+      activeJob = job;
+      _openProblem(job.problem);
+    },
+    sideProject: _sideProject,
+    buy: (it) {
+      if (cantBuy(p, it) != null) return;
+      buy(p, it);
+      Sound.i.play('coin', volume: .5);
+      _checkAch();
+      _save();
+      if (it.isDecor && !decorById(it.id).wall) {
+        _say('${it.name}을(를) 샀어요. 놓을 자리를 골라요.');
+        _startDecorating(select: it.id);
+        return;
+      }
+      setState(() {});
+      if (it.isDecor) {
+        _toast('${it.name}을(를) 벽에 걸었어요.');
+      } else if (it.cat == ShopCat.room) {
+        _prepareRoom();
+        _toast('방이 「${roomNames[p.roomLevel]}」(으)로 바뀌었어요!');
+      } else {
+        _toast('${it.name} 도착! ${it.effect}');
+      }
+    },
+    reward: (kind, what, coins) {
+      if (!p.todayLog.contains('$kind|$what')) p.log(kind, what);
+      if (coins > 0) {
+        p.earn(coins);
+        Sound.i.play('coin', volume: .5);
+        _toast('+$coins코인');
+      }
+      _spend(20);
+      _checkAch();
+      _save();
+      setState(() {});
+    },
+    log: (kind, what) => p.log(kind, what),
+    save: _save,
+    sfx: (n) => Sound.i.play(n, volume: .4),
+    standUp: _closePanel,
+  );
+
+  Widget _monitor() {
+    Widget? overlay;
+    String path = '';
     switch (panel) {
       case Panel.problem:
         final prob = problem!;
-        path = '~/learn/${prob.trunk.name}/${prob.id}';
-        body = switch (prob) {
+        path = activeJob != null ? '~/jobs/${activeJob!.client}' : '~/learn/${prob.trunk.name}/${prob.id}';
+        overlay = switch (prob) {
           BugProblem b => BugView(key: ValueKey(b.id), problem: b, hooks: _hooks),
           SqlProblem s => SqlView(key: ValueKey(s.id), problem: s, hooks: _hooks),
           ChoiceProblem c => ChoiceView(key: ValueKey(c.id), problem: c, hooks: _hooks),
@@ -1340,60 +1507,43 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       case Panel.concept:
         final c = concept!;
         path = '~/notes/${c.id}.md';
-        body = ConceptView(
+        overlay = ConceptView(
           key: ValueKey(c.id),
           concept: c,
           hooks: _hooks,
           onPractice: () {
             final list = allProblems.where((x) => x.concept == c.id).toList();
             final open = list.where((x) => !p.solved.contains(x.id)).toList();
+            activeJob = null;
             _openProblem((open.isNotEmpty ? open : list).first);
           },
         );
       default:
-        path = '~/dev-life';
-        body = DeskHub(progress: p, onProblem: _openProblem, onSide: _sideProject);
+        break;
     }
-    final inner = panel != Panel.desk;
-    return Positioned(
-      left: 8,
-      right: 8,
-      top: 50,
-      bottom: 14,
+    return Positioned.fill(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 260),
+        duration: const Duration(milliseconds: 380),
         curve: Curves.easeOutCubic,
-        builder: (context, t, child) {
-          // 모니터에서 화면이 커져 나오는 느낌
-          final from = RoomLayout.monitor.translate(-8, -50);
-          return LayoutBuilder(
-            builder: (context, box) {
-              final to = Offset.zero & box.biggest;
-              final r = Rect.lerp(from, to, t)!;
-              return Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: r,
-                    child: Opacity(opacity: t.clamp(0, 1), child: child),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-        child: IdeWindow(
-          path: path,
-          closeLabel: inner ? '뒤로' : '일어나기',
-          onClose: () {
-            if (inner) {
-              Sound.i.play('tap', volume: .4);
-              setState(() => panel = Panel.desk);
-            } else {
-              _closePanel();
-            }
+        builder: (context, t, child) => Opacity(
+          opacity: (t * 1.6).clamp(0, 1),
+          child: Transform.scale(scale: .55 + .45 * t, alignment: const Alignment(0, -.37), child: child),
+        ),
+        child: MonitorView(
+          hooks: _monitorHooks,
+          app: monitorApp,
+          onApp: (a) => setState(() => monitorApp = a),
+          overlay: overlay,
+          overlayPath: path,
+          onOverlayBack: () {
+            Sound.i.play('tap', volume: .4);
+            setState(() {
+              panel = Panel.desk;
+              activeJob = null;
+              monitorApp ??= 'learn';
+            });
           },
-          child: body,
         ),
       ),
     );

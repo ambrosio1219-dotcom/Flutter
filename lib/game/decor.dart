@@ -3,7 +3,15 @@ import 'dart:ui';
 
 /// 코인으로 사서 방에 두는 소품. 그림은 코드로 픽셀을 찍어 그린다.
 class DecorItem {
-  const DecorItem(this.id, this.name, this.price, this.blurb, this.size, {this.wall = false, this.home = const Offset(180, 600)});
+  const DecorItem(
+    this.id,
+    this.name,
+    this.price,
+    this.blurb,
+    this.size, {
+    this.wall = false,
+    this.home = const Offset(180, 600),
+  });
   final String id;
   final String name;
   final int price;
@@ -19,7 +27,8 @@ class DecorItem {
   final Offset home;
 
   /// 바닥에서 실제로 차지하는 자리 (발밑 쪽 얇은 띠).
-  Rect footprintAt(Offset foot) => Rect.fromLTRB(foot.dx - size.width / 2, foot.dy - 8, foot.dx + size.width / 2, foot.dy);
+  Rect footprintAt(Offset foot) =>
+      Rect.fromLTRB(foot.dx - size.width / 2, foot.dy - 8, foot.dx + size.width / 2, foot.dy);
 
   Rect rectAt(Offset foot) => Rect.fromLTWH(foot.dx - size.width / 2, foot.dy - size.height, size.width, size.height);
 }
@@ -31,6 +40,8 @@ const decorItems = <DecorItem>[
   DecorItem('lights', '줄 전구', 15, '벽 위쪽에 노란 불빛을 걸어요.', Size(320, 14), wall: true, home: Offset(180, 20)),
   DecorItem('beanbag', '빈백 쿠션', 20, '푹 꺼지는 자리. 고양이가 좋아해요.', Size(42, 26), home: Offset(210, 580)),
   DecorItem('fishtank', '작은 어항', 30, '물고기 두 마리가 천천히 헤엄쳐요.', Size(38, 40), home: Offset(236, 380)),
+  DecorItem('yarn', '털실 공', 10, '고양이 장난감. 쓰다듬을 때 더 좋아해요.', Size(12, 10), home: Offset(250, 520)),
+  DecorItem('cattower', '캣타워', 45, '고양이가 높은 곳에서 방을 내려다봐요.', Size(30, 60), home: Offset(110, 516)),
 ];
 
 DecorItem decorById(String id) => decorItems.firstWhere((d) => d.id == id);
@@ -147,5 +158,31 @@ void paintDecor(Canvas c, String id, Offset foot, double t, {bool musicOn = fals
       r(-18, -38, 1, 28, 0xff2e3a44);
       r(17, -38, 1, 28, 0xff2e3a44);
       r(-14, -31, 1, 12, 0x55ffffff);
+    case 'yarn':
+      shadow(12);
+      r(-5, -9, 10, 8, 0xffe07a8a);
+      r(-6, -7, 12, 4, 0xffe07a8a);
+      r(-4, -8, 3, 1, 0xfff2a8b4);
+      r(-3, -6, 6, 1, 0xffc45d6e);
+      r(-2, -4, 6, 1, 0xffc45d6e);
+      final tail = sin(t * 2) > 0 ? 1.0 : 0.0;
+      r(5, -2, 4, 1, 0xffe07a8a);
+      r(8, -1 + tail, 3, 1, 0xffe07a8a);
+    case 'cattower':
+      shadow(32);
+      const post = 0xffd9c4a0, rope = 0xffc4ab7f, pad = 0xff8e7cc3, padD = 0xff6f5fa3;
+      r(-14, -6, 28, 6, pad);
+      r(-14, -6, 28, 1, 0xffa697d6);
+      r(-3, -40, 6, 34, post);
+      for (var k = 0; k < 8; k++) {
+        r(-3, -38 + k * 4.0, 6, 1, rope);
+      }
+      r(-12, -46, 24, 6, pad);
+      r(-12, -46, 24, 1, 0xffa697d6);
+      r(-12, -41, 24, 1, padD);
+      // 위 칸 작은 쿠션과 매달린 공
+      r(-9, -52, 18, 6, 0xffe8d2c0);
+      r(9, -46, 1, 8, 0xff8a7a66);
+      r(8, -38 + (sin(t * 3) * 1).roundToDouble(), 3, 3, 0xfff2c879);
   }
 }

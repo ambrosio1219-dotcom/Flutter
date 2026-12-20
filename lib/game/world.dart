@@ -37,6 +37,12 @@ class World {
   double catAwakeFor = 0;
   final Offset cat = const Offset(182, 446);
 
+  /// 산 장비 (그림에 보이게).
+  Set<String> gear = {};
+
+  /// 방 단계 (0~2).
+  int roomLevel = 0;
+
   bool floorLamp = true;
 
   /// 방에 놓인 소품 (진행 상황의 지도를 그대로 쓴다).
@@ -46,6 +52,7 @@ class World {
   bool musicOn = false;
   double typing = 0; // 모니터 코드가 흐르는 정도
   final List<Particle> particles = [];
+
   /// 물건 위 작은 화살표를 그릴지 (방에 들어온 뒤, 창이 안 열렸을 때).
   bool showMarkers = false;
 
@@ -90,7 +97,9 @@ class World {
     for (var i = 0; i < count; i++) {
       final jitter = Offset((rnd.nextDouble() - .5) * spread, (rnd.nextDouble() - .5) * spread * .5);
       final up = kind == 'spark' ? -60 - rnd.nextDouble() * 40 : -34 - rnd.nextDouble() * 18;
-      povParticles.add(Particle(kind, at + jitter, Offset((rnd.nextDouble() - .5) * 24, up), kind == 'steam' ? 2.2 : 2.4));
+      povParticles.add(
+        Particle(kind, at + jitter, Offset((rnd.nextDouble() - .5) * 24, up), kind == 'steam' ? 2.2 : 2.4),
+      );
     }
   }
 

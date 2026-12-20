@@ -13,31 +13,29 @@ class SqlTable {
 
 /// 게임 속 데이터. 작은 스타트업의 개발자와 버그.
 const sqlTables = <String, SqlTable>{
-  'devs': SqlTable('devs', [
-    'id',
-    'name',
-    'team',
-    'coffee'
-  ], [
-    [1, '지수', '백엔드', 4],
-    [2, '도윤', '프론트', 2],
-    [3, '하린', '백엔드', 5],
-    [4, '서준', '데이터', 1],
-    [5, '민지', '프론트', 3],
-  ]),
-  'bugs': SqlTable('bugs', [
-    'id',
-    'dev_id',
-    'level',
-    'status'
-  ], [
-    [101, 1, '높음', '열림'],
-    [102, 2, '낮음', '닫힘'],
-    [103, 1, '보통', '열림'],
-    [104, 3, '높음', '닫힘'],
-    [105, 5, '보통', '열림'],
-    [106, 3, '낮음', '열림'],
-  ]),
+  'devs': SqlTable(
+    'devs',
+    ['id', 'name', 'team', 'coffee'],
+    [
+      [1, '지수', '백엔드', 4],
+      [2, '도윤', '프론트', 2],
+      [3, '하린', '백엔드', 5],
+      [4, '서준', '데이터', 1],
+      [5, '민지', '프론트', 3],
+    ],
+  ),
+  'bugs': SqlTable(
+    'bugs',
+    ['id', 'dev_id', 'level', 'status'],
+    [
+      [101, 1, '높음', '열림'],
+      [102, 2, '낮음', '닫힘'],
+      [103, 1, '보통', '열림'],
+      [104, 3, '높음', '닫힘'],
+      [105, 5, '보통', '열림'],
+      [106, 3, '낮음', '열림'],
+    ],
+  ),
 };
 
 class Where {
@@ -88,14 +86,7 @@ class Order {
 }
 
 class SqlQuery {
-  const SqlQuery({
-    required this.select,
-    required this.from,
-    this.join,
-    this.where,
-    this.groupBy,
-    this.orderBy,
-  });
+  const SqlQuery({required this.select, required this.from, this.join, this.where, this.groupBy, this.orderBy});
   final List<String> select; // 열 이름 또는 COUNT(*), SUM(열)
   final String from;
   final Join? join;
@@ -144,7 +135,7 @@ List<SqlRow> _load(String table, {bool qualify = false}) {
   if (t == null) return const [];
   return [
     for (final r in t.rows)
-      {for (var i = 0; i < t.columns.length; i++) (qualify ? '$table.${t.columns[i]}' : t.columns[i]): r[i]}
+      {for (var i = 0; i < t.columns.length; i++) (qualify ? '$table.${t.columns[i]}' : t.columns[i]): r[i]},
   ];
 }
 
@@ -210,7 +201,7 @@ SqlResult runSql(SqlQuery q) {
       }
     }
     outRows = [
-      for (final g in groups.entries) {for (final e in q.select) e: agg(e, g.value)}
+      for (final g in groups.entries) {for (final e in q.select) e: agg(e, g.value)},
     ];
   } else {
     for (final e in q.select) {
@@ -219,7 +210,7 @@ SqlResult runSql(SqlQuery q) {
       }
     }
     outRows = [
-      for (final r in rows) {for (final e in q.select) e: r[e] ?? '', '__src': r}
+      for (final r in rows) {for (final e in q.select) e: r[e] ?? '', '__src': r},
     ];
   }
 
@@ -246,10 +237,7 @@ SqlResult runSql(SqlQuery q) {
     outRows = [for (final e in indexed) e.$2];
   }
 
-  return SqlResult(
-    q.select,
-    [
-      for (final r in outRows) [for (final e in q.select) r[e] ?? '']
-    ],
-  );
+  return SqlResult(q.select, [
+    for (final r in outRows) [for (final e in q.select) r[e] ?? ''],
+  ]);
 }

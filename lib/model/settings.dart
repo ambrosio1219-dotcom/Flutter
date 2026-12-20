@@ -23,13 +23,13 @@ class Settings {
   double daySpeed = 1;
 
   Map<String, Object> toJson() => {
-        'sfx': sfx,
-        'music': music,
-        'rain': rain,
-        'closeUp': closeUp,
-        'arrowsAlways': arrowsAlways,
-        'daySpeed': daySpeed,
-      };
+    'sfx': sfx,
+    'music': music,
+    'rain': rain,
+    'closeUp': closeUp,
+    'arrowsAlways': arrowsAlways,
+    'daySpeed': daySpeed,
+  };
 
   static Settings fromJson(Map<String, dynamic> j) {
     final s = Settings();

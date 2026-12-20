@@ -24,21 +24,16 @@ class Pal {
 }
 
 TextStyle px(double size, {Color color = Pal.ink, bool bold = false, double height = 1.35}) => TextStyle(
-      fontFamily: 'Galmuri',
-      fontSize: size,
-      color: color,
-      fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-      height: height,
-      decoration: TextDecoration.none,
-    );
+  fontFamily: 'Galmuri',
+  fontSize: size,
+  color: color,
+  fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+  height: height,
+  decoration: TextDecoration.none,
+);
 
-TextStyle mono(double size, {Color color = Pal.ideText, double height = 1.45}) => TextStyle(
-      fontFamily: 'GalmuriMono',
-      fontSize: size,
-      color: color,
-      height: height,
-      decoration: TextDecoration.none,
-    );
+TextStyle mono(double size, {Color color = Pal.ideText, double height = 1.45}) =>
+    TextStyle(fontFamily: 'GalmuriMono', fontSize: size, color: color, height: height, decoration: TextDecoration.none);
 
 /// 픽셀 테두리 상자. 모서리 한 칸을 비워 둥근 느낌을 낸다.
 class PixelBox extends StatelessWidget {
@@ -132,9 +127,11 @@ class _PixelButtonState extends State<PixelButton> {
       children: [
         if (widget.icon != null) ...[Text(widget.icon!, style: px(widget.size)), const SizedBox(width: 4)],
         Flexible(
-          child: Text(widget.label,
-              textAlign: TextAlign.center,
-              style: px(widget.size, color: disabled ? Pal.inkSoft : widget.color, bold: true)),
+          child: Text(
+            widget.label,
+            textAlign: TextAlign.center,
+            style: px(widget.size, color: disabled ? Pal.inkSoft : widget.color, bold: true),
+          ),
         ),
       ],
     );

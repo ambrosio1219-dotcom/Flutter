@@ -1,0 +1,67 @@
+import 'dart:math';
+
+import '../model/progress.dart';
+
+/// 게임 속 "하루 일기". 실제 AI 없이, 오늘 남긴 기록을 세어 미리 써 둔 문장들로 엮는다.
+String writeDiary(Progress p, {int? day}) {
+  final d = day ?? p.day;
+  final r = Random(d * 977 + p.todayLog.length);
+  String one(List<String> l) => l[r.nextInt(l.length)];
+  final count = <String, int>{};
+  final what = <String, List<String>>{};
+  for (final e in p.todayLog) {
+    final i = e.indexOf('|');
+    final k = i < 0 ? e : e.substring(0, i);
+    final v = i < 0 ? '' : e.substring(i + 1);
+    count[k] = (count[k] ?? 0) + 1;
+    if (v.isNotEmpty) (what[k] ??= []).add(v);
+  }
+  int c(String k) => count[k] ?? 0;
+  final lines = <String>[];
+
+  lines.add(one(['D$d. 오늘도 창밖에는 비가 왔다.', 'D$d. 빗소리를 들으며 하루를 보냈다.', 'D$d. 원룸의 하루가 또 지나간다.']));
+
+  final solved = c('solve');
+  if (solved > 0) {
+    final first = what['solve']!.first;
+    lines.add(solved == 1 ? '"$first" 문제를 풀었다. 하나라도 푼 날은 기분이 좋다.' : '문제를 $solved개 풀었다. 그중 "$first"가 제일 기억에 남는다.');
+  } else {
+    lines.add(one(['오늘은 문제를 풀지 않았다. 그래도 괜찮다.', '공부는 쉬었다. 내일의 나에게 맡긴다.']));
+  }
+  if (c('wrong') > 0) {
+    lines.add(one(['틀린 것도 있었지만 오답 노트에 적어 두었다.', '몇 번 틀렸다. 틀린 만큼 배운 거라고 민지 선배가 그랬다.']));
+  }
+  if (c('job') > 0) {
+    final client = what['job']!.last;
+    lines.add('$client 의뢰를 끝내고 코인을 받았다. 내가 만든 게 누군가에게 쓰인다니 신기하다.');
+  }
+  if (c('review') > 0) lines.add('동료 코드를 리뷰했다. 남의 코드를 읽는 것도 공부다.');
+  if (c('interview') > 0) {
+    lines.add('모의 면접을 봤다. 점수는 ${what['interview']!.last}점. ${one(['떨렸다.', '말이 꼬였지만 끝까지 했다.', '조금 자신감이 생겼다.'])}');
+  }
+  if (c('buy') > 0) lines.add('${what['buy']!.join(', ')}을(를) 샀다. 방이 조금 더 내 방 같아졌다.');
+  final rest = <String>[
+    if (c('coffee') > 0) '커피를 내렸고',
+    if (c('pet') > 0) '고양이를 쓰다듬었고',
+    if (c('guitar') > 0) '기타를 쳤고',
+    if (c('rain') > 0) '비 구경을 했고',
+    if (c('walk') > 0) '산책을 다녀왔고',
+    if (c('doodle') > 0) '김 서린 창에 낙서를 했고',
+    if (c('nap') > 0) '낮잠을 잤고',
+  ];
+  if (rest.isNotEmpty) {
+    final s = rest.join(', ');
+    lines.add('${s.substring(0, s.length - 1)}다. 쉬는 시간도 소중했다.');
+  }
+  if (c('chat') > 0) lines.add('민지 선배랑 메신저로 이야기했다. ${one(['든든하다.', '선배 말이 맞았다.', '역시 선배다.'])}');
+  if (c('achieve') > 0) lines.add('"${what['achieve']!.last}" 업적을 이뤘다!');
+
+  lines.add(
+    p.condition >= 70
+        ? one(['컨디션 좋음. 내일도 이렇게만.', '몸도 마음도 가볍다.'])
+        : (p.condition >= 35
+              ? one(['조금 피곤하다. 일찍 자야지.', '그럭저럭 괜찮은 하루.'])
+              : one(['많이 지쳤다. 내일은 좀 쉬자.', '오늘은 무리했다. 푹 자자.'])),
+  );
+  return lines.join('\n');
+}
