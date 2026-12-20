@@ -8,7 +8,10 @@ import '../ai/interview.dart';
 import '../ai/mentor.dart';
 import '../ai/review.dart';
 import '../game/decor.dart';
+import '../game/career_path.dart';
 import '../game/economy.dart';
+import '../game/my_app_sim.dart';
+import '../model/my_app.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
 import 'desk_hub.dart';
@@ -29,6 +32,8 @@ class MonitorHooks {
     required this.save,
     required this.sfx,
     required this.standUp,
+    required this.work,
+    required this.notify,
   });
   final Progress progress;
   final String Function() clock;
@@ -43,6 +48,12 @@ class MonitorHooks {
   final VoidCallback save;
   final void Function(String name) sfx;
   final VoidCallback standUp;
+
+  /// 시간과 컨디션을 쓰는 일 (개발하기 등). 하루가 거의 끝났으면 false.
+  final bool Function(int minutes, int conditionCost) work;
+
+  /// 짧은 알림.
+  final void Function(String text) notify;
 }
 
 /// 앱 목록 (바탕화면 아이콘 순서).
@@ -55,6 +66,8 @@ const monitorApps = <(String, String)>[
   ('diary', '일기장'),
   ('shop', '데브몰'),
   ('awards', '업적'),
+  ('myapp', '내 앱'),
+  ('path', '진로'),
   ('side', '사이드 프로젝트'),
 ];
 
@@ -134,8 +147,25 @@ class MonitorView extends StatelessWidget {
     final p = hooks.progress;
     switch (id) {
       case 'learn':
+        final info = pathInfo(p);
+        final hub = DeskHub(progress: p, onProblem: hooks.openProblem, onSide: hooks.sideProject);
+        if (info == null) return _Readable(child: hub);
         return _Readable(
-          child: DeskHub(progress: p, onProblem: hooks.openProblem, onSide: hooks.sideProject),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                color: const Color(0x337fd1b9),
+                child: Text(
+                  '진로: ${info.title} · 추천 줄기 ${info.trunks.map((t) => trunkInfo(t).title).join(', ')} (능력치 +1 더)',
+                  style: px(10, color: Pal.green),
+                ),
+              ),
+              Expanded(child: hub),
+            ],
+          ),
         );
       case 'jobs':
         return _JobsApp(hooks: hooks);
@@ -151,6 +181,10 @@ class MonitorView extends StatelessWidget {
         return _ShopApp(hooks: hooks);
       case 'awards':
         return _AwardsApp(hooks: hooks);
+      case 'myapp':
+        return _MyAppApp(hooks: hooks);
+      case 'path':
+        return _PathApp(hooks: hooks);
     }
     return const SizedBox.shrink();
   }
@@ -286,6 +320,12 @@ class _Desktop extends StatelessWidget {
         return left == 0 ? null : left;
       case 'chat':
         return (p.mentorMem['lastDay'] ?? 0) != p.day ? 1 : null;
+      case 'myapp':
+        final a = currentApp(p);
+        final n = a == null ? 0 : a.reviews.where((r) => r[2].isEmpty).length;
+        return n == 0 ? null : n;
+      case 'path':
+        return canPickPath(p) && p.path.isEmpty ? 1 : null;
     }
     return null;
   }
@@ -302,10 +342,10 @@ class _Desktop extends StatelessWidget {
         const SizedBox(height: 10),
         Expanded(
           child: GridView.count(
-            crossAxisCount: 5,
-            mainAxisSpacing: 6,
+            crossAxisCount: 6,
+            mainAxisSpacing: 2,
             crossAxisSpacing: 4,
-            childAspectRatio: 1.08,
+            childAspectRatio: 1.25,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             children: [
               for (final (id, name) in monitorApps)
@@ -514,6 +554,38 @@ class _AppIcon extends CustomPainter {
       '....YYYYYY....',
       '....YYYYYY....',
       '..............',
+      '..............',
+    ],
+    'myapp': [
+      '...kkkkkkkk...',
+      '...kwwwwwwk...',
+      '...kwrrwrrk...',
+      '...kwrrrrrk...',
+      '...kwwrrrwk...',
+      '...kwwwrwwk...',
+      '...kwwwwwwk...',
+      '...kbbbbbbk...',
+      '...kwwwwwwk...',
+      '...kwgggwwk...',
+      '...kwwwwwwk...',
+      '...kkkkkkkk...',
+      '......kk......',
+      '..............',
+    ],
+    'path': [
+      '......nn......',
+      '..yyyyyyyyy...',
+      '..yyyyyyyyyy..',
+      '..yyyyyyyyy...',
+      '......nn......',
+      '...ggggggggg..',
+      '..gggggggggg..',
+      '...ggggggggg..',
+      '......nn......',
+      '......nn......',
+      '......nn......',
+      '.....nnnn.....',
+      '....GGGGGG....',
       '..............',
     ],
     'side': [
@@ -1434,6 +1506,341 @@ class _AwardsApp extends StatelessWidget {
             ),
         ]),
       ],
+    );
+  }
+}
+
+// ───────────────── 내 앱 ─────────────────
+
+Widget _meter(double v, Color c) => Container(
+  height: 8,
+  color: const Color(0xff0d1220),
+  alignment: Alignment.centerLeft,
+  child: FractionallySizedBox(
+    widthFactor: v.clamp(0, 1),
+    child: Container(color: c),
+  ),
+);
+
+String _starText(double r) {
+  final full = r.round().clamp(0, 5);
+  return '${'★' * full}${'☆' * (5 - full)} ${r.toStringAsFixed(1)}';
+}
+
+class _MyAppApp extends StatefulWidget {
+  const _MyAppApp({required this.hooks});
+  final MonitorHooks hooks;
+
+  @override
+  State<_MyAppApp> createState() => _MyAppAppState();
+}
+
+class _MyAppAppState extends State<_MyAppApp> {
+  final r = Random();
+  bool picking = false;
+
+  Progress get p => widget.hooks.progress;
+
+  void _dev(MyApp a) {
+    if (p.condition < 15) {
+      widget.hooks.notify('너무 지쳤어요. 좀 쉬고 해요.');
+      return;
+    }
+    if (!widget.hooks.work(60, p.condition < 35 ? 9 : 6)) return;
+    final g = devHour(p, a, r);
+    widget.hooks.sfx('tap');
+    widget.hooks.notify(a.progress >= 100 ? '${a.name} 완성! 이제 출시할 수 있어요' : '한 시간 개발했어요. 진행 +$g%');
+    widget.hooks.save();
+    setState(() {});
+  }
+
+  void _launch(MyApp a) {
+    launch(p, a);
+    widget.hooks.sfx('coin');
+    widget.hooks.notify('${a.name} 출시! 첫 사용자 ${a.users}명');
+    widget.hooks.reward('launch', a.name, 0);
+    setState(() {});
+  }
+
+  void _update(MyApp a) {
+    if (p.condition < 15) {
+      widget.hooks.notify('너무 지쳤어요. 좀 쉬고 해요.');
+      return;
+    }
+    if (!widget.hooks.work(120, 10)) return;
+    update(p, a, r);
+    widget.hooks.sfx('ok');
+    widget.hooks.notify('${a.name} v${a.version} 업데이트! 평점이 조금 올랐어요');
+    widget.hooks.save();
+    setState(() {});
+  }
+
+  void _start(AppIdea idea) {
+    startApp(p, idea);
+    widget.hooks.sfx('page');
+    widget.hooks.save();
+    setState(() => picking = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = currentApp(p);
+    if (a == null || picking) return _ideas();
+    return a.released ? _dashboard(a) : _developing(a);
+  }
+
+  Widget _ideas() {
+    final ideas = ideaChoices(p);
+    final path = pathOf(p);
+    final resting = p.apps.where((x) => x.released).toList();
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        _head('새 앱 기획', '아이디어를 하나 골라 개발을 시작해요. 다 만들면 출시해서 사용자를 모아요.'),
+        if (path == DevPath.none) Text('진로를 정하면 그 분야 아이디어가 먼저 나와요.', style: px(10, color: Pal.ideDim)),
+        _grid([
+          for (final i in ideas)
+            _card(
+              edge: i.path == path && path != DevPath.none ? Pal.yellow : Pal.blue,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(i.name, style: px(13, color: Pal.ideText, bold: true)),
+                        Text(i.blurb, style: px(10, color: Pal.ideDim)),
+                        Text(
+                          '${statNames[i.stat]} 실력이 품질을 올려요${i.path != DevPath.none ? ' · ${pathInfos[i.path]!.title} 분야' : ''}',
+                          style: px(9, color: Pal.green),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _btn('시작', () => _start(i), color: Pal.yellow),
+                ],
+              ),
+            ),
+        ]),
+        if (picking)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _btn('돌아가기', () => setState(() => picking = false), color: Pal.ideDim),
+          ),
+        if (resting.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('내가 만든 앱', style: px(11, color: Pal.ideText, bold: true)),
+          for (final x in resting)
+            Text(
+              '${x.name} v${x.version} · 사용자 ${x.users}명 · 누적 ${x.earned}코인${x.stage == 2 ? ' (쉬는 중, 수익 절반)' : ''}',
+              style: px(10, color: Pal.ideDim),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _developing(MyApp a) {
+    final idea = ideaById(a.idea);
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        _head('${a.name} 개발 중', idea.blurb),
+        _card(
+          edge: Pal.blue,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('진행 ${a.progress}%', style: px(11, color: Pal.ideText)),
+              const SizedBox(height: 3),
+              _meter(a.progress / 100, Pal.blue),
+              const SizedBox(height: 6),
+              Text('품질 ${a.quality}', style: px(11, color: Pal.ideText)),
+              const SizedBox(height: 3),
+              _meter(a.quality / 100, Pal.green),
+              const SizedBox(height: 6),
+              Text(
+                a.bugs == 0 ? '아직 알려진 버그 없음' : '숨은 버그 ${a.bugs}개 (지친 채로 개발하면 생겨요)',
+                style: px(10, color: a.bugs == 0 ? Pal.ideDim : Pal.coral),
+              ),
+            ],
+          ),
+        ),
+        Row(
+          children: [
+            _btn('1시간 개발하기', () => _dev(a), color: Pal.green),
+            const SizedBox(width: 8),
+            if (canLaunch(a)) _btn('출시하기', () => _launch(a), color: Pal.yellow),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('컨디션이 좋을수록 버그 없이 빨리 만들어요. 밤새면 빠르지만 버그가 섞여요.', style: px(9, color: Pal.ideDim)),
+      ],
+    );
+  }
+
+  Widget _dashboard(MyApp a) {
+    Widget stat(String label, String value, Color c) => Expanded(
+      child: Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.all(6),
+        color: Pal.ideLine,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: px(9, color: Pal.ideDim)),
+            Text(value, style: px(13, color: c, bold: true)),
+          ],
+        ),
+      ),
+    );
+    final reviews = a.reviews.reversed.toList();
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        Row(
+          children: [
+            Expanded(child: _head('${a.name} v${a.version}', '출시 D${a.launchDay} · 하루가 지나면 사용자와 수익이 자라요')),
+            _btn('업데이트 (2시간)', () => _update(a), color: Pal.green),
+            const SizedBox(width: 6),
+            _btn('새 앱', () => setState(() => picking = true), color: Pal.blue),
+          ],
+        ),
+        Row(
+          children: [
+            stat('사용자', '${a.users}명 (${a.lastGrowth >= 0 ? '+' : ''}${a.lastGrowth})', Pal.ideText),
+            stat('평점', _starText(a.rating), Pal.yellow),
+            stat('어제 수익', '${a.lastIncome}코인', Pal.yellow),
+            stat('버그', '${a.bugs}개', a.bugs > 3 ? Pal.coral : Pal.ideText),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text('리뷰', style: px(11, color: Pal.ideText, bold: true)),
+        if (reviews.isEmpty) Text('내일 아침이면 첫 리뷰가 올 거예요.', style: px(10, color: Pal.ideDim)),
+        _grid([for (final rv in reviews) _review(a, rv)]),
+      ],
+    );
+  }
+
+  Widget _review(MyApp a, List<String> rv) {
+    final idx = a.reviews.indexOf(rv);
+    final stars = int.tryParse(rv[0]) ?? 3;
+    final kind = rv[3];
+    final reply = rv[2];
+    final edge = kind == 'troll' ? Pal.coral : (kind == 'bug' ? Pal.yellow : (stars >= 4 ? Pal.green : Pal.ideDim));
+    void answer(String how) {
+      replyReview(a, idx, how);
+      widget.hooks.sfx('tap');
+      widget.hooks.save();
+      setState(() {});
+    }
+
+    const replyText = {
+      'thanks': '고맙다고 답했어요',
+      'sorry': '사과하고 고치겠다고 했어요',
+      'ignore': '그냥 두었어요',
+      'fight': '맞받아쳤어요. 사람들이 지켜봤어요…',
+    };
+    return _card(
+      edge: edge,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${'★' * stars}${'☆' * (5 - stars)}${kind == 'bug' ? ' · 버그 제보' : (kind == 'troll' ? ' · 악플' : '')}',
+            style: px(10, color: edge),
+          ),
+          Text(rv[1], style: px(11, color: Pal.ideText)),
+          const SizedBox(height: 4),
+          if (reply.isNotEmpty)
+            Text(replyText[reply] ?? '', style: px(9, color: Pal.ideDim))
+          else
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                if (kind == 'normal' && stars >= 4) _btn('고마워요', () => answer('thanks'), color: Pal.green),
+                if (kind != 'troll' && stars < 4) _btn('사과하고 고칠게요', () => answer('sorry'), color: Pal.blue),
+                _btn('그냥 두기', () => answer('ignore'), color: Pal.ideDim),
+                if (kind == 'troll') _btn('맞받아치기', () => answer('fight'), color: Pal.coral),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────── 진로 ─────────────────
+
+class _PathApp extends StatelessWidget {
+  const _PathApp({required this.hooks});
+  final MonitorHooks hooks;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = hooks.progress;
+    final now = pathOf(p);
+    final total = p.stats.values.fold(0, (s, v) => s + v);
+    return StatefulBuilder(
+      builder: (context, setState) => ListView(
+        padding: const EdgeInsets.all(10),
+        children: [
+          _head('진로 정하기', '고른 길에 따라 외주 의뢰, 학습 추천, 내 앱 아이디어, 그리고 끝에 맞을 이야기가 달라져요.'),
+          if (!canPickPath(p))
+            _card(
+              edge: Pal.ideDim,
+              child: Text('인턴이 되면 진로를 고를 수 있어요. 지금 능력치 합 $total / 12', style: px(11, color: Pal.ideText)),
+            ),
+          if (now != DevPath.none)
+            Text(
+              '지금 진로: ${pathInfos[now]!.title}. 바꾸려면 ${pathChangeCost(p)}코인이 들어요.',
+              style: px(10, color: Pal.yellow),
+            ),
+          const SizedBox(height: 4),
+          _grid([
+            for (final info in pathInfos.values)
+              _card(
+                edge: info.path == now ? Pal.yellow : Pal.blue,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(info.title, style: px(13, color: Pal.ideText, bold: true)),
+                        ),
+                        if (info.path == now)
+                          Text('나의 길', style: px(10, color: Pal.yellow))
+                        else
+                          _btn(
+                            pathChangeCost(p) == 0 ? '이 길로' : '바꾸기 ${pathChangeCost(p)}코인',
+                            canPickPath(p) && p.money >= pathChangeCost(p)
+                                ? () {
+                                    if (pickPath(p, info.path)) {
+                                      hooks.sfx('ok');
+                                      hooks.notify('${info.title}의 길을 걷기로 했어요');
+                                      hooks.reward('path', info.title, 0);
+                                      setState(() {});
+                                    }
+                                  }
+                                : null,
+                            color: Pal.yellow,
+                          ),
+                      ],
+                    ),
+                    Text(info.blurb, style: px(10, color: Pal.ideDim)),
+                    Text(
+                      '${statNames[info.stat]} 성장 · 추천 ${info.trunks.map((t) => trunkInfo(t).title).join(', ')}',
+                      style: px(9, color: Pal.green),
+                    ),
+                  ],
+                ),
+              ),
+          ]),
+        ],
+      ),
     );
   }
 }

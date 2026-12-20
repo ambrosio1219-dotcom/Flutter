@@ -3,7 +3,9 @@ import 'dart:math';
 import '../ai/generator.dart';
 import '../learn/content.dart';
 import '../model/progress.dart';
+import 'career_path.dart';
 import 'decor.dart';
+import 'my_app_sim.dart';
 
 /// 상점 칸.
 enum ShopCat { decor, gear, cat, room }
@@ -112,11 +114,19 @@ class Job {
   ];
 
   /// 의뢰 번호로 의뢰를 만든다. 경력이 오를수록 어려운 의뢰가 섞인다.
-  static Job make(int seed, int careerIndex) {
+  static Job make(int seed, int careerIndex, [DevPath path = DevPath.none]) {
     final r = Random(seed * 31 + 7);
-    final c = _clients[r.nextInt(_clients.length)];
+    final info = pathInfos[path];
+    // 진로를 정했으면 의뢰 절반은 그 분야에서 온다.
+    final fromPath = info != null && r.nextBool();
+    final c = fromPath ? info.clients[r.nextInt(info.clients.length)] : _clients[r.nextInt(_clients.length)];
     const pool = [Trunk.bug, Trunk.bug, Trunk.sql, Trunk.test, Trunk.git];
-    final trunk = pool[r.nextInt(pool.length)];
+    var trunk = pool[r.nextInt(pool.length)];
+    if (fromPath) {
+      final t = info.trunks[r.nextInt(info.trunks.length)];
+      // 면접 줄기는 출제 틀이 적어서 의뢰는 깃으로 낸다.
+      trunk = t == Trunk.interview ? Trunk.git : t;
+    }
     final maxLevel = (1 + careerIndex).clamp(1, 3);
     final level = 1 + r.nextInt(maxLevel);
     const pay = [0, 8, 15, 25];
@@ -138,11 +148,11 @@ List<Job> todaysJobs(Progress p) {
   while (p.jobs.length < jobsPerDay(p)) {
     p.jobs.add(p.day * 100 + p.jobs.length);
   }
-  return [for (final s in p.jobs) Job.make(s, careerIndex(p))];
+  return [for (final s in p.jobs) Job.make(s, careerIndex(p), pathOf(p))];
 }
 
 /// 외주 하나를 끝냈을 때 받는 돈.
-int jobPay(Progress p, Job j) => (j.reward * jobBonus(p)).round();
+int jobPay(Progress p, Job j) => (j.reward * jobBonus(p) * (pathTrunk(p, j.trunk) ? 1.25 : 1)).round();
 
 // ───── 업적 ─────
 
@@ -190,6 +200,11 @@ final achievementList = <Achievement>[
   Achievement('day7', '일주일째 이 방', '7일째 맞이하기', 15, (p) => p.day >= 7),
   Achievement('intern', '인턴 합격', '인턴이 되기', 15, (p) => careerIndex(p) >= 1),
   Achievement('junior', '주니어 개발자', '주니어 개발자가 되기', 40, (p) => careerIndex(p) >= 3),
+  Achievement('path', '나의 길', '진로 정하기', 10, (p) => p.path.isNotEmpty),
+  Achievement('launch1', '첫 출시', '내 앱을 처음 출시하기', 15, (p) => p.apps.any((a) => a.released)),
+  Achievement('users500', '오백 명의 사용자', '내 앱 사용자 500명 모으기', 30, (p) => totalUsers(p) >= 500),
+  Achievement('update3', '꾸준한 업데이트', '한 앱을 3번 업데이트하기', 20, (p) => p.apps.any((a) => a.updates >= 3)),
+  Achievement('apps3', '앱 공장', '앱 3개 만들기', 30, (p) => p.apps.length >= 3),
 ];
 
 /// 새로 이룬 업적을 찾아 보상을 주고 돌려준다.

@@ -39,6 +39,19 @@ String writeDiary(Progress p, {int? day}) {
   if (c('interview') > 0) {
     lines.add('모의 면접을 봤다. 점수는 ${what['interview']!.last}점. ${one(['떨렸다.', '말이 꼬였지만 끝까지 했다.', '조금 자신감이 생겼다.'])}');
   }
+  if (c('path') > 0) lines.add('${what['path']!.last}의 길을 걷기로 했다. 정하고 나니 마음이 가볍다.');
+  if (c('appstart') > 0) lines.add('새 앱 "${what['appstart']!.last}"을(를) 기획했다. 두근거린다.');
+  if (c('launch') > 0) {
+    lines.add('드디어 "${what['launch']!.last}"을(를) 출시했다! ${one(['손이 떨렸다.', '누가 써 줄까?', '내 이름이 들어간 앱이 세상에 나갔다.'])}');
+  } else if (c('appdev') > 0) {
+    lines.add('"${what['appdev']!.last}"을(를) ${c('appdev')}시간 개발했다.');
+  }
+  if (c('appupdate') > 0) lines.add('${what['appupdate']!.last} 업데이트를 내보냈다.');
+  if (c('appday') > 0) {
+    final parts = what['appday']!.last.split('|');
+    final g = int.tryParse(parts.first) ?? 0;
+    lines.add(g > 0 ? '아침에 보니 내 앱 사용자가 $g명 늘어 있었다.' : '내 앱 사용자가 줄었다. 리뷰를 읽어 봐야겠다.');
+  }
   if (c('buy') > 0) lines.add('${what['buy']!.join(', ')}을(를) 샀다. 방이 조금 더 내 방 같아졌다.');
   final rest = <String>[
     if (c('coffee') > 0) '커피를 내렸고',

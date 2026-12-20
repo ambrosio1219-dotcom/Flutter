@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' show Offset;
 
+import 'my_app.dart';
+
 /// 능력치 네 가지.
 enum Stat { front, back, algo, team }
 
@@ -93,6 +95,12 @@ class Progress {
 
   /// 방 단계 0: 원룸, 1: 새 벽지, 2: 아늑한 작업실.
   int roomLevel = 0;
+
+  /// 진로 (career_path.dart 의 DevPath 이름, 아직 안 골랐으면 '').
+  String path = '';
+
+  /// 내가 만든 앱들. 마지막이 지금 손대는 앱.
+  final List<MyApp> apps = [];
 
   /// 오늘 한 일 (일기에 쓰인다). "종류|내용" 꼴.
   final List<String> todayLog = [];
@@ -206,6 +214,8 @@ class Progress {
     'chat': chat,
     'mentor': mentorMem,
     'jobs': jobs,
+    'path': path,
+    'apps': [for (final a in apps) a.toJson()],
     'jobsDay': jobsDay,
     'jobsFinished': jobsFinished.toList(),
   };
@@ -277,6 +287,14 @@ class Progress {
     }
     p.jobs.addAll(((j['jobs'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     p.jobsDay = n('jobsDay');
+    p.path = (j['path'] as String?) ?? '';
+    final apps = j['apps'];
+    if (apps is List) {
+      for (final a in apps) {
+        final m = MyApp.fromJson(a);
+        if (m != null) p.apps.add(m);
+      }
+    }
     p.jobsFinished.addAll(((j['jobsFinished'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     return p;
   }

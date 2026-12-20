@@ -12,6 +12,7 @@ import 'package:dev_life/game/game_screen.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:dev_life/ui/ide.dart';
+import 'package:dev_life/game/my_app_sim.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> loadFonts() async {
@@ -242,9 +243,36 @@ void main() {
       await wait(.6);
     });
     await app('업적', 'mon_awards');
+    // 진로와 내 앱
+    p.stats[Stat.back] = (p.stats[Stat.back] ?? 0) + 12;
+    await app('진로', 'mon_path', () async {
+      await tester.tap(find.text('이 길로').first);
+      await wait(.4);
+    });
+    await app('내 앱', 'mon_myapp_ideas');
+    await tester.tap(find.text('내 앱'));
+    await wait(.4);
+    await tester.tap(find.text('시작').first);
+    await wait(.4);
+    await tester.tap(find.text('1시간 개발하기'));
+    await wait(.4);
+    await shoot(tester, key, 'mon_myapp_dev');
+    p.apps.last.progress = 100;
+    await tester.tap(find.text('1시간 개발하기'));
+    await wait(.4);
+    await tester.tap(find.text('출시하기'));
+    await wait(.4);
+    for (var d = 0; d < 4; d++) {
+      simulateAppsDay(p, Random(d));
+    }
+    await tester.tap(find.text('[ 닫기 ]'));
+    await wait(.3);
+    await app('내 앱', 'mon_myapp_dash');
     await shoot(tester, key, 'mon_desktop');
     state.closePanelForTest();
     tester.view.physicalSize = const Size(720, 1440);
+    state.clock = 10 * 60.0;
+    p.condition = 80;
     await wait(2);
     await room(const Offset(222, 250));
     await wait(4);

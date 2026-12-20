@@ -4,7 +4,12 @@ import 'package:dev_life/ai/generator.dart';
 import 'package:dev_life/ai/interview.dart';
 import 'package:dev_life/ai/mentor.dart';
 import 'package:dev_life/ai/review.dart';
+import 'package:dev_life/game/career_path.dart';
 import 'package:dev_life/game/economy.dart';
+import 'package:dev_life/game/my_app_sim.dart';
+
+import 'dart:math';
+
 import 'package:dev_life/learn/content.dart';
 import 'package:dev_life/model/progress.dart';
 
@@ -183,6 +188,94 @@ void main() {
       expect(q.achievements, contains('job1'));
       expect(q.chat.last, ['me', '안녕']);
       expect(q.mentorMem['t_sql'], 2);
+    });
+  });
+
+  group('진로', () {
+    test('인턴이 되어야 고를 수 있고, 바꾸면 돈이 든다', () {
+      final p = Progress();
+      expect(pickPath(p, DevPath.backend), isFalse);
+      p.addStat(Stat.back, 12);
+      expect(pickPath(p, DevPath.backend), isTrue);
+      expect(pathOf(p), DevPath.backend);
+      expect(pickPath(p, DevPath.game), isFalse, reason: '돈 없음');
+      p.money = 100;
+      expect(pickPath(p, DevPath.game), isTrue);
+      expect(p.money, 40);
+    });
+
+    test('진로 의뢰는 그 분야 줄기가 많고 보상이 더 크다', () {
+      final p = Progress()..path = 'backend';
+      var fromPath = 0;
+      for (var s = 0; s < 60; s++) {
+        final j = Job.make(s, 1, DevPath.backend);
+        if (pathTrunk(p, j.trunk)) fromPath++;
+        expect(() => j.problem, returnsNormally);
+      }
+      expect(fromPath, greaterThan(25));
+      final j = List.generate(40, (s) => Job.make(s, 1, DevPath.backend)).firstWhere((j) => pathTrunk(p, j.trunk));
+      expect(jobPay(p, j), greaterThan(j.reward));
+    });
+  });
+
+  group('내 앱', () {
+    test('기획 → 개발 → 출시 → 하루가 지나면 자란다', () {
+      final p = Progress();
+      final r = Random(1);
+      final ideas = ideaChoices(p);
+      expect(ideas, hasLength(3));
+      final a = startApp(p, ideas.first);
+      expect(currentApp(p), a);
+      var guard = 0;
+      while (!canLaunch(a) && guard++ < 20) {
+        devHour(p, a, r);
+      }
+      expect(canLaunch(a), isTrue);
+      launch(p, a);
+      expect(a.released, isTrue);
+      final before = a.users;
+      for (var d = 0; d < 5; d++) {
+        expect(simulateAppsDay(p, r), isNotNull);
+      }
+      expect(a.users, greaterThan(before));
+      expect(a.earned, greaterThan(0));
+      expect(a.reviews, isNotEmpty);
+      replyReview(a, 0, 'ignore');
+      expect(a.reviews.first[2], 'ignore');
+      a.bugs = 5;
+      update(p, a, r);
+      expect(a.bugs, lessThan(5));
+      expect(a.version, 2);
+    });
+
+    test('새 앱을 시작하면 이전 앱은 쉬면서 절반만 번다', () {
+      final p = Progress();
+      final a = startApp(p, ideaChoices(p).first)..progress = 100;
+      launch(p, a);
+      a.users = 300;
+      final b = startApp(p, ideaChoices(p).first);
+      expect(a.stage, 2);
+      expect(currentApp(p), b);
+      expect(simulateAppsDay(p, Random(2)), isNotNull);
+    });
+
+    test('내 앱과 진로가 저장되고 다시 읽힌다', () {
+      final p = Progress()..path = 'game';
+      final a = startApp(p, ideaChoices(p).first)..progress = 100;
+      launch(p, a);
+      simulateAppsDay(p, Random(3));
+      final q = Progress.fromJson(p.toJson());
+      expect(q.path, 'game');
+      expect(q.apps.single.name, a.name);
+      expect(q.apps.single.users, a.users);
+      expect(q.apps.single.reviews.length, a.reviews.length);
+      // 예전 세이브(앱·진로 없음)도 그대로 읽힌다.
+      final old = Map<String, dynamic>.from(p.toJson())
+        ..remove('apps')
+        ..remove('path');
+      final o = Progress.fromJson(old);
+      expect(o.path, isEmpty);
+      expect(o.apps, isEmpty);
     });
   });
 }

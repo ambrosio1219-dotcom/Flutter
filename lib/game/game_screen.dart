@@ -14,7 +14,9 @@ import '../ui/settings_view.dart';
 import '../model/store.dart';
 import '../ai/diary.dart';
 import '../ui/monitor.dart';
+import 'career_path.dart';
 import 'economy.dart';
+import 'my_app_sim.dart';
 import '../ui/learn_views.dart';
 import '../ui/notebook.dart';
 import 'decor.dart';
@@ -682,6 +684,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     p.diary[p.day] = writeDiary(p);
     if (p.diary.length > 30) p.diary.remove(p.diary.keys.reduce(min));
     p.newDay(slept: sleptTonight);
+    final appNews = simulateAppsDay(p, Random(p.day * 7919));
     monitorApp = null;
     activeJob = null;
     clock = p.minute.toDouble();
@@ -697,6 +700,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() => panel = Panel.none);
     Sound.i.play('ok', volume: .4);
     _say('D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.');
+    if (appNews != null) _toast(appNews);
+    _checkAch();
     _save();
   }
 
@@ -757,6 +762,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final first = !p.solved.contains(prob.id);
     final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) : 1;
     p.addStat(prob.stat, gain);
+    // 진로 줄기 문제면 진로 능력치가 1 더 오른다.
+    final info = pathInfo(p);
+    if (first && info != null && pathTrunk(p, prob.trunk)) p.addStat(info.stat, 1);
     if (first) p.earn(3);
     p.solved.add(prob.id);
     p.todaySolved++;
@@ -1503,6 +1511,18 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     save: _save,
     sfx: (n) => Sound.i.play(n, volume: .4),
     standUp: _closePanel,
+    work: (minutes, cost) {
+      if (clock + minutes >= DayClock.endMinute) {
+        _toast('오늘은 시간이 모자라요. 내일 이어서 해요.');
+        return false;
+      }
+      _spend(minutes);
+      p.changeCondition(-cost);
+      _checkAch();
+      setState(() {});
+      return true;
+    },
+    notify: _toast,
   );
 
   Widget _monitor() {
