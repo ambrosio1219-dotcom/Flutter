@@ -1,0 +1,110 @@
+{
+ "cell": [
+  34,
+  64
+ ],
+ "frames": {
+  "idle0": [
+   0,
+   30,
+   62
+  ],
+  "idle1": [
+   1,
+   30,
+   62
+  ],
+  "blink": [
+   2,
+   30,
+   62
+  ],
+  "walk0": [
+   3,
+   30,
+   62
+  ],
+  "walk1": [
+   4,
+   30,
+   62
+  ],
+  "walk2": [
+   5,
+   30,
+   62
+  ],
+  "walk3": [
+   6,
+   30,
+   62
+  ],
+  "back0": [
+   7,
+   30,
+   62
+  ],
+  "back1": [
+   8,
+   30,
+   62
+  ],
+  "type0": [
+   9,
+   30,
+   62
+  ],
+  "type1": [
+   10,
+   30,
+   62
+  ],
+  "guitar0": [
+   11,
+   32,
+   62
+  ],
+  "guitar1": [
+   12,
+   32,
+   62
+  ],
+  "sleep": [
+   13,
+   30,
+   22
+  ]
+ },
+ "rows": {
+  "skin": 0,
+  "skin2": 1,
+  "prop": 2,
+  "face_round": 3,
+  "face_lash": 4,
+  "face_sharp": 5,
+  "face_smile": 6,
+  "face_glasses": 7,
+  "hair_short": 8,
+  "hair_spiky": 9,
+  "hair_bowl": 10,
+  "hair_bob": 11,
+  "hair_long": 12,
+  "hair_pony": 13,
+  "hair_buzz": 14,
+  "hairback_long": 15,
+  "top_hoodie": 16,
+  "top_tshirt": 17,
+  "top_shirt": 18,
+  "top_cardigan": 19,
+  "topf_hoodie": 20,
+  "topf_tshirt": 21,
+  "topf_shirt": 22,
+  "topf_cardigan": 23,
+  "bottom_pants": 24,
+  "bottom_shorts": 25,
+  "bottom_skirt": 26,
+  "shoes_sneakers": 27,
+  "shoes_boots": 28,
+  "shoes_sandals": 29
+ }
+}
