@@ -45,7 +45,7 @@ void main() {
         }
       }
 
-      await tester.tapAt(const Offset(180, 600));
+      await tester.tap(find.text('이어하기'));
       await wait(4);
       await shoot(tester, key, 'room_lv$lv');
       await tester.tapAt(state.world.cam.toScreen(const Offset(110, 200)));

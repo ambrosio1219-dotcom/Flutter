@@ -89,7 +89,7 @@ void main() {
     // 방 좌표로 누르기 (시점이 다가가 있으면 화면 좌표로 바꿔서 누른다).
     Future<void> room(Offset at) => tester.tapAt(state.world.cam.toScreen(at));
 
-    await tester.tapAt(const Offset(180, 600));
+    await tester.tap(find.text('이어하기'));
     await wait(1);
     await shoot(tester, key, 'started');
     Future<void> untilPov() async {

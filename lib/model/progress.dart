@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' show Offset;
 
+import 'look.dart';
 import 'my_app.dart';
 import 'team.dart';
 
@@ -123,7 +124,16 @@ class Progress {
 
   bool get burnedOut => mental <= 15;
 
-  void changeMental(int d) => mental = (mental + d).clamp(0, 100);
+  void changeMental(int d) {
+    // 강철 멘탈은 잃는 멘탈이 절반.
+    if (d < 0 && trait == 'steel') d = -((-d + 1) ~/ 2);
+    mental = (mental + d).clamp(0, 100);
+  }
+
+  /// 캐릭터 겉모습과 특성 (옛 저장 파일은 기본 모습).
+  Look look = Look();
+
+  String get trait => look.trait;
 
   // ───── 3단계: 사람과 바깥 ─────
 
@@ -213,12 +223,13 @@ class Progress {
       // 밤샘: 일은 많이 했지만 몸과 마음이 다 지친다.
       allNighters++;
       condition = min(condition, 40);
-      changeMental(-12);
+      changeMental(trait == 'owl' ? -6 : (trait == 'morning' ? -18 : -12));
       allNightTonight = false;
     } else {
       changeMental(slept ? 6 : -6);
     }
     if (!wasBurned && burnedOut) burnouts++;
+    if (trait == 'morning') condition += 8;
     condition = condition.clamp(0, 100);
     todaySolved = 0;
     todayRest = 0;
@@ -288,6 +299,7 @@ class Progress {
     if (team != null) 'team': team!.toJson(),
     'teamResults': teamResults,
     'counts': counts,
+    'look': look.toJson(),
     'jobsDay': jobsDay,
     'jobsFinished': jobsFinished.toList(),
   };
@@ -385,6 +397,7 @@ class Progress {
     p.team = TeamProject.fromJson(j['team']);
     p.teamResults.addAll(((j['teamResults'] as List?) ?? const []).whereType<String>());
     p.counts.addAll(intMap(j['counts']));
+    p.look = Look.fromJson(j['look']);
     p.jobsFinished.addAll(((j['jobsFinished'] as List?) ?? const []).whereType<num>().map((e) => e.toInt()));
     return p;
   }

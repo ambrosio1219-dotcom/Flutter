@@ -24,7 +24,7 @@ void main() {
     }
     expect(find.text('개발자 키우기'), findsWidgets);
 
-    await tester.tapAt(const Offset(180, 600));
+    await tester.tap(find.text('이어하기'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -45,6 +45,56 @@ void main() {
     state.openProblemForTest('git_amend');
     await tester.pump(const Duration(milliseconds: 300));
     expect(p.solved, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('새 게임: 저장을 지울지 묻고, 캐릭터를 만들고 시작한다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final old = Progress()
+      ..day = 9
+      ..seenIntro = true;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xff000000),
+        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
+        home: GameScreen(audio: false, persist: false, initial: old),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('이어하기'), findsOneWidget);
+    expect(find.textContaining('D9'), findsOneWidget);
+    await tester.tap(find.text('새 게임'));
+    await tester.pump();
+    expect(find.textContaining('지워져요'), findsOneWidget);
+    await tester.tap(find.text('새로 시작하기'));
+    await tester.pump();
+    expect(find.text('나만의 개발자 만들기'), findsOneWidget);
+    // 특성을 안 고르면 시작할 수 없다.
+    expect(find.text('특성을 골라 주세요'), findsOneWidget);
+    await tester.tap(find.text('여자'));
+    await tester.pump();
+    await tester.tap(find.text('▶').at(1)); // 머리 모양 다음 (0은 미리보기 돌리기)
+    await tester.pump();
+    await tester.ensureVisible(find.textContaining('몰입형'));
+    await tester.tap(find.textContaining('몰입형'));
+    await tester.pump();
+    await tester.tap(find.text('이 모습으로 시작'));
+    final state = tester.state<GameScreenState>(find.byType(GameScreen));
+    for (var i = 0; i < 80 && !state.started; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(state.started, isTrue);
+    expect(state.p.day, 1);
+    expect(state.p.look.gender, 'f');
+    expect(state.p.trait, 'focus');
+    expect(state.art!.playerFrames, contains('walk0'));
     await tester.pumpWidget(const SizedBox());
   });
 }

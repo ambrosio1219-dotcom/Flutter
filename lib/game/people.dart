@@ -309,6 +309,7 @@ StoryBeat? storyFor(String person, int step) {
 /// 친한 정도를 바꾸고, 새 단계에 닿으면 그 이야기를 돌려준다 (효과는 이미 적용됨).
 List<StoryBeat> addBond(Progress p, String id, int d) {
   final before = bondLevel(p, id);
+  if (d > 0 && p.trait == 'social') d = (d * 1.5).round();
   p.bonds[id] = (bondOf(p, id) + d).clamp(0, 100);
   final after = bondLevel(p, id);
   final out = <StoryBeat>[];

@@ -5,9 +5,42 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../model/look.dart';
+import 'char_art.dart';
+
 /// 그림 파일을 읽어 둔다.
 class GameArt {
-  GameArt(this.room, this.sheet, this.frames, this.guitarGone, this.pov, [this.places = const {}]);
+  GameArt(this.room, this.sheet, this.frames, this.guitarGone, this.pov, [this.places = const {}, this.parts]);
+
+  /// 부위별 주인공 그림. 고른 모습으로 칠한 시트가 [playerSheet].
+  final CharParts? parts;
+  ui.Image? playerSheet;
+  Map<String, ui.Rect> playerFrames = const {};
+  Look? _look;
+
+  /// 고른 모습으로 바꿔 칠한 눈높이 장면 (손과 소매 색).
+  final Map<String, ui.Image> _lookPov = {};
+
+  /// 고른 모습으로 주인공 그림과 눈높이 장면을 다시 칠한다.
+  Future<void> applyLook(Look look) async {
+    final pp = parts;
+    if (pp == null || look == _look) return;
+    _look = look.copy();
+    playerSheet = await pp.composeImage(look);
+    playerFrames = pp.frameRects();
+    _lookPov.clear();
+    final swap = povSwapFor(look);
+    if (swap.isNotEmpty) {
+      for (final e in pov.entries) {
+        _lookPov[e.key] = await _swap(e.value, swap);
+      }
+    }
+    final had = _levels.keys.toList();
+    _levels.clear();
+    for (final lv in had) {
+      await prepareLevel(lv);
+    }
+  }
 
   /// 집 밖 장소 장면 (360 x 720): 카페, 학교, 회사.
   final Map<String, ui.Image> places;
@@ -43,7 +76,7 @@ class GameArt {
 
   ui.Image roomAt(int lv) => _levels[lv]?.$1 ?? room;
   ui.Image guitarGoneAt(int lv) => _levels[lv]?.$2 ?? guitarGone;
-  ui.Image? povAt(String id, int lv) => _levels[lv]?.$3[id] ?? pov[id];
+  ui.Image? povAt(String id, int lv) => _levels[lv]?.$3[id] ?? _lookPov[id] ?? pov[id];
 
   /// 방 단계 그림을 미리 만들어 둔다 (한 번만).
   Future<void> prepareLevel(int lv) async {
@@ -53,7 +86,7 @@ class GameArt {
     final g = await _swap(guitarGone, map);
     final pv = <String, ui.Image>{};
     for (final e in pov.entries) {
-      pv[e.key] = await _swap(e.value, map);
+      pv[e.key] = await _swap(_lookPov[e.key] ?? e.value, map);
     }
     _levels[lv] = (r, g, pv);
   }
@@ -120,6 +153,15 @@ class GameArt {
     for (final id in placeIds) {
       places[id] = await img('assets/art/place_$id.png');
     }
-    return _cache = GameArt(room, sheet, frames, guitarGone, pov, places);
+    final partsImg = await img('assets/art/char_parts.png');
+    final partsPx = await partsImg.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final parts = CharParts.fromMeta(
+      Uint8List.fromList(partsPx!.buffer.asUint8List()),
+      partsImg.width,
+      jsonDecode(await b.loadString('assets/art/char_parts.json')) as Map<String, dynamic>,
+    );
+    final art = GameArt(room, sheet, frames, guitarGone, pov, places, parts);
+    await art.applyLook(Look());
+    return _cache = art;
   }
 }

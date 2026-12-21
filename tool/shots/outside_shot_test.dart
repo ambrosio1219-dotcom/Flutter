@@ -106,7 +106,7 @@ void main() {
       await wait(2.5);
     }
 
-    await tester.tapAt(const Offset(180, 600));
+    await tester.tap(find.text('이어하기'));
     await wait(1);
     // 현관 메뉴
     await toDoor();

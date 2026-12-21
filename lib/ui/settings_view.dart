@@ -12,7 +12,9 @@ class SettingsView extends StatefulWidget {
     required this.onChanged,
     required this.onClose,
     required this.onReset,
+    this.showReset = true,
   });
+  final bool showReset;
   final Settings settings;
   final VoidCallback onChanged;
   final VoidCallback onClose;
@@ -98,20 +100,21 @@ class _SettingsViewState extends State<SettingsView> {
         spacing: 6,
         runSpacing: 6,
         children: [
-          PixelButton(label: '만든 사람과 음악', onTap: () => setState(() => credits = true), size: 11, fill: Pal.paperDark),
-          PixelButton(
-            label: confirmReset ? '정말 지울까요? 한 번 더' : '처음부터 다시 하기',
-            onTap: () {
-              if (!confirmReset) {
-                setState(() => confirmReset = true);
-              } else {
-                setState(() => confirmReset = false);
-                widget.onReset();
-              }
-            },
-            size: 11,
-            fill: confirmReset ? Pal.coral : Pal.paperDark,
-          ),
+          PixelButton(label: '개발자 소개', onTap: () => setState(() => credits = true), size: 11, fill: Pal.paperDark),
+          if (widget.showReset)
+            PixelButton(
+              label: confirmReset ? '정말 지울까요? 한 번 더' : '처음부터 다시 하기',
+              onTap: () {
+                if (!confirmReset) {
+                  setState(() => confirmReset = true);
+                } else {
+                  setState(() => confirmReset = false);
+                  widget.onReset();
+                }
+              },
+              size: 11,
+              fill: confirmReset ? Pal.coral : Pal.paperDark,
+            ),
         ],
       ),
       if (confirmReset)
@@ -138,13 +141,32 @@ class _SettingsViewState extends State<SettingsView> {
       const SizedBox(height: 8),
       Row(
         children: [
-          Text('만든 사람과 음악', style: px(13, bold: true)),
+          Text('개발자 소개', style: px(13, bold: true)),
           const Spacer(),
           PixelButton(label: '돌아가기', onTap: () => setState(() => credits = false), size: 10, fill: Pal.paperDark),
         ],
       ),
       const SizedBox(height: 8),
-      line('기획 · 플레이 테스트', '하지석'),
+      PixelBox(
+        fill: Pal.note,
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('하지석', style: px(14, bold: true)),
+            Text('기획 · 개발 · 플레이 테스트', style: px(10, color: Pal.inkSoft)),
+            const SizedBox(height: 4),
+            Text(
+              '컴퓨터공학을 공부하는 학생 개발자예요. 비 오는 원룸에서 하루하루 자라는 개발자의 이야기를 '
+              '직접 플레이하며 만들었어요. 천천히 쉬어 가며 즐겨 주세요.',
+              style: px(10, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      Text('함께 쓴 것들', style: px(11, bold: true, color: Pal.teal)),
+      const SizedBox(height: 4),
       line('음악 「Waves」「Summer Wind」', 'HoliznaCC0 · CC0 (Free Music Archive)'),
       line('음악 「Once more with you」', 'Loyalty Freak Music · 퍼블릭 도메인 (Free Music Archive)'),
       line('효과음 · 그림', '게임을 위해 직접 만들었어요.'),

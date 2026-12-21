@@ -81,8 +81,20 @@ void buy(Progress p, ShopItem it) {
 
 // ───── 장비 효과 ─────
 
-double jobBonus(Progress p) => 1 + (owns(p, 'keyboard') ? .2 : 0) + (owns(p, 'dualmonitor') ? .2 : 0);
-int studyDrain(Progress p) => owns(p, 'chair') ? 3 : 6;
+double jobBonus(Progress p) =>
+    1 + (owns(p, 'keyboard') ? .2 : 0) + (owns(p, 'dualmonitor') ? .2 : 0) + (p.trait == 'handy' ? .15 : 0);
+int studyDrain(Progress p) {
+  final d = owns(p, 'chair') ? 3 : 6;
+  return p.trait == 'focus' ? (d + 1) ~/ 2 : d;
+}
+
+/// 특성에 따른 문제 보상 덤 (아침형은 오전, 올빼미는 밤 9시 이후).
+int traitStudyBonus(Progress p, int minute) {
+  if (p.trait == 'morning' && minute < 12 * 60) return 1;
+  if (p.trait == 'owl' && minute >= 21 * 60) return 1;
+  return 0;
+}
+
 double restBonus(Progress p) => owns(p, 'headphones') ? 1.5 : 1;
 int coffeeExtra(Progress p) => owns(p, 'beans') ? 8 : 0;
 int petExtra(Progress p) => (owns(p, 'yarn') ? 3 : 0) + (owns(p, 'cattower') ? 3 : 0);

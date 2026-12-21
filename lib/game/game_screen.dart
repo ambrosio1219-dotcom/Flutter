@@ -24,6 +24,8 @@ import '../ui/notebook.dart';
 import 'decor.dart';
 import '../ui/pixel.dart';
 import '../ui/faces.dart';
+import '../ui/creator.dart';
+import '../model/look.dart';
 import 'assets.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
@@ -63,6 +65,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   Duration _last = Duration.zero;
 
   bool started = false;
+
+  /// 이어할 저장이 있는지, 캐릭터 만들기 중인지, 새 게임 확인 중인지.
+  bool hasSave = false;
+  bool creating = false;
+  bool confirmNew = false;
   double clock = DayClock.startMinute.toDouble();
   Panel panel = Panel.none;
 
@@ -133,17 +140,22 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final a = await GameArt.load();
     final st = widget.persist ? await SettingsStore.load() : Settings();
     Progress loaded;
+    var saved = false;
     if (widget.initial != null) {
       loaded = widget.initial!;
+      saved = true;
     } else {
       try {
+        saved = await ProgressStore.exists();
         loaded = await ProgressStore.load();
       } catch (_) {
         loaded = Progress();
       }
     }
+    await a.applyLook(loaded.look);
     if (!mounted) return;
     setState(() {
+      hasSave = saved;
       art = a;
       p = loaded;
       settings = st;
@@ -303,9 +315,26 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   Future<void> _resetProgress() async {
-    final fresh = Progress()..seenIntro = true;
-    p.decor.clear();
+    // 처음부터: 캐릭터부터 다시 만든다. 다 만들면 지금 저장이 새것으로 바뀐다.
     setState(() {
+      panel = Panel.none;
+      started = false;
+      creating = true;
+      world.cam.focus = null;
+      world.exitPov();
+      world.startPose(Pose.desk);
+    });
+  }
+
+  /// 새 게임: 만든 캐릭터로 이사 온 첫날 밤부터.
+  Future<void> _beginNew(Look look) async {
+    final fresh = Progress()..look = look;
+    await art!.applyLook(look);
+    if (!mounted) return;
+    setState(() {
+      creating = false;
+      confirmNew = false;
+      hasSave = true;
       p = fresh;
       world.decor = p.decor;
       _applyFootprints();
@@ -320,10 +349,27 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       pendingArrive = null;
       world.standUp();
       world.player = const Offset(190, 380);
-      _refreshMarkers();
+      fresh.minute = 19 * 60; // 첫날은 이사 온 날 밤
+      clock = fresh.minute.toDouble();
+      eventQueue.clear();
+      event = null;
+      ending = null;
+      place = null;
     });
+    _prepareRoom();
+    _start();
     await _save();
-    _say('새 마음으로 처음부터. D1 아침이에요.');
+  }
+
+  Future<void> _continue() async {
+    await art!.applyLook(p.look);
+    if (!mounted) return;
+    _start();
+  }
+
+  void _openTitleSettings() {
+    Sound.i.play('page', volume: .4);
+    setState(() => panel = Panel.settings);
   }
 
   // ───────── 입력 ─────────
@@ -379,10 +425,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   }
 
   void _tapRoom(Offset at) {
-    if (!started) {
-      _start();
-      return;
-    }
+    if (!started) return;
     if (pendingArrive != null) return;
     if (act != null || world.decorating) return;
     if (world.doodling) {
@@ -1161,7 +1204,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   int _solved(Problem prob, int paid) {
     final before = p.career.title;
     final first = !p.solved.contains(prob.id);
-    final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) : 1;
+    final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) + traitStudyBonus(p, clock.floor()) : 1;
     p.addStat(prob.stat, gain);
     // 진로 줄기 문제면 진로 능력치가 1 더 오른다.
     final info = pathInfo(p);
@@ -1459,15 +1502,6 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           ),
           // 화면 읽기 프로그램과 키보드로도 방을 쓸 수 있게 물건마다 버튼 이름을 붙인다.
-          if (!started)
-            Positioned.fill(
-              child: Semantics(
-                button: true,
-                label: '방에 들어가기',
-                onTap: () => _tapRoom(const Offset(180, 600)),
-                child: const SizedBox.expand(),
-              ),
-            ),
           if (started && panel == Panel.none && menuFor == null && !world.decorating && !world.doodling && !world.inPov)
             Positioned.fill(
               child: ValueListenableBuilder(
@@ -1488,7 +1522,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 ),
               ),
             ),
-          if (!started) ..._title(),
+          if (!started && !creating && panel != Panel.settings) ..._title(),
+          if (creating)
+            Positioned.fill(
+              child: CharacterCreator(
+                parts: art!.parts!,
+                onDone: _beginNew,
+                onCancel: () => setState(() => creating = false),
+              ),
+            ),
           if (started && !_inMonitor) _hud(),
           if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
           if (started && panel == Panel.none && !world.decorating) _bubble(),
@@ -1531,6 +1573,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               top: 52,
               bottom: 24,
               child: SettingsView(
+                showReset: started,
                 settings: settings,
                 onChanged: _settingsChanged,
                 onClose: _closePanel,
@@ -1565,27 +1608,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         ),
       ),
       Positioned(
-        left: 0,
-        right: 0,
-        top: 520,
-        child: IgnorePointer(
-          child: ValueListenableBuilder(
-            valueListenable: frame,
-            builder: (context, _, _) {
-              final on = (world.t * 1.4).floor().isEven;
-              return Opacity(
-                opacity: on ? 1 : .35,
-                child: Center(
-                  child: PixelBox(
-                    fill: const Color(0xee2a2233),
-                    border: const Color(0xff12101a),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    child: Text('방 안 아무 곳이나 눌러 보세요', style: px(12, color: Pal.note)),
-                  ),
-                ),
-              );
-            },
-          ),
+        left: 70,
+        right: 70,
+        top: 430,
+        child: PixelBox(
+          fill: const Color(0xee2a2233),
+          border: const Color(0xff12101a),
+          padding: const EdgeInsets.all(10),
+          child: confirmNew ? _confirmNewBox() : _titleMenu(),
         ),
       ),
       Positioned(
@@ -1602,6 +1632,62 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       ),
     ];
   }
+
+  Widget _titleMenu() {
+    final cont = hasSave;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PixelButton(
+          label: '새 게임',
+          expand: true,
+          onTap: () => setState(() {
+            if (cont) {
+              confirmNew = true;
+            } else {
+              creating = true;
+            }
+          }),
+        ),
+        const SizedBox(height: 6),
+        PixelButton(label: '이어하기', expand: true, fill: Pal.paperDark, onTap: cont ? _continue : null),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 4),
+          child: Text(
+            cont ? 'D${p.day} · ${p.career.title} · ${p.money}코인' : '저장된 게임이 없어요',
+            textAlign: TextAlign.center,
+            style: px(9, color: Pal.paperDark),
+          ),
+        ),
+        PixelButton(label: '설정', expand: true, fill: Pal.paperDark, onTap: _openTitleSettings),
+      ],
+    );
+  }
+
+  Widget _confirmNewBox() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        '새로 시작하면 지금 저장(D${p.day})이 지워져요.',
+        textAlign: TextAlign.center,
+        style: px(11, color: Pal.note, height: 1.5),
+      ),
+      const SizedBox(height: 8),
+      PixelButton(
+        label: '새로 시작하기',
+        expand: true,
+        fill: Pal.coral,
+        onTap: () => setState(() {
+          confirmNew = false;
+          creating = true;
+        }),
+      ),
+      const SizedBox(height: 6),
+      PixelButton(label: '취소', expand: true, fill: Pal.paperDark, onTap: () => setState(() => confirmNew = false)),
+    ],
+  );
 
   /// 눈높이 장면에서 방으로 돌아가는 버튼.
   Widget _backButton() {

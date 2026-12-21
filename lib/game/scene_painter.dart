@@ -486,8 +486,10 @@ class ScenePainter extends CustomPainter {
   // ───────── 캐릭터·고양이·의자 ─────────
 
   void _sprite(Canvas c, String name, Offset feet, {bool flip = false, double alpha = 1}) {
-    final src = art.frames[name];
+    final mine = art.playerFrames[name];
+    final src = mine ?? art.frames[name];
     if (src == null) return;
+    final sheet = mine != null ? art.playerSheet! : art.sheet;
     final dst = Rect.fromLTWH(
       (feet.dx - src.width / 2).roundToDouble(),
       (feet.dy - src.height).roundToDouble(),
@@ -502,10 +504,10 @@ class ScenePainter extends CustomPainter {
       c.save();
       c.translate(dst.center.dx * 2, 0);
       c.scale(-1, 1);
-      c.drawImageRect(art.sheet, src, dst, p);
+      c.drawImageRect(sheet, src, dst, p);
       c.restore();
     } else {
-      c.drawImageRect(art.sheet, src, dst, p);
+      c.drawImageRect(sheet, src, dst, p);
     }
   }
 
