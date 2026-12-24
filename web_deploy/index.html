@@ -42,18 +42,44 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>개발자 키우기</title>
-  <meta name="theme-color" content="#1E3A8A">
+  <meta name="theme-color" content="#1c1826">
   <link rel="manifest" href="manifest.json">
 </head>
-<body style="background:#3B2A1A; margin:0; overscroll-behavior:none; touch-action:none;">
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+<body style="background:#1c1826; margin:0; overscroll-behavior:none; touch-action:none;">
+  <!-- 게임이 뜨기 전 로딩 화면: 비 오는 창문과 진행 막대. 게임 첫 화면이 그려지면 사라진다. -->
+  <style>
+    @font-face { font-family: GalmuriLoad; src: url(assets/assets/fonts/Galmuri11.ttf); font-display: swap; }
+    #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; background: #1c1826; z-index: 10; transition: opacity .45s; font-family: GalmuriLoad, monospace; }
+    #boot.gone { opacity: 0; pointer-events: none; }
+    #boot .win { position: relative; width: 96px; height: 72px; background: #23304d; overflow: hidden;
+      box-shadow: 0 0 0 4px #5a5068, 0 0 0 8px #2a2233; image-rendering: pixelated; }
+    #boot .win::before { content: ""; position: absolute; left: 46px; top: 0; width: 4px; height: 100%; background: #5a5068; }
+    #boot .win::after { content: ""; position: absolute; left: 0; top: 34px; width: 100%; height: 4px; background: #5a5068; }
+    #boot .rain { position: absolute; width: 2px; height: 10px; background: #9ec3ea; opacity: .7; animation: fall .9s linear infinite; }
+    @keyframes fall { from { transform: translateY(-14px); } to { transform: translateY(84px); } }
+    #boot .glow { position: absolute; inset: 0; background: #f2c879; opacity: 0; transition: opacity .6s; }
+    #boot .bar { width: 160px; height: 10px; background: #2a2233; box-shadow: 0 0 0 3px #5a5068; }
+    #boot .fill { width: 4%; height: 100%; background: #7fd1b9; transition: width .35s steps(8); }
+    #boot .msg { color: #f6eedd; font-size: 13px; letter-spacing: 1px; }
+  </style>
+  <div id="boot" aria-label="로딩 중">
+    <div class="win"><div class="glow" id="boot-glow"></div></div>
+    <div class="bar"><div class="fill" id="boot-fill"></div></div>
+    <div class="msg" id="boot-msg">빗소리를 모으는 중</div>
+  </div>
+  <script>
+    (function () {
+      var win = document.querySelector('#boot .win');
+      for (var i = 0; i < 9; i++) {
+        var d = document.createElement('i');
+        d.className = 'rain';
+        d.style.left = (6 + i * 10) + 'px';
+        d.style.animationDelay = (-(i * 0.37) % 0.9) + 's';
+        win.insertBefore(d, win.firstChild);
+      }
+    })();
+  </script>
   <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
