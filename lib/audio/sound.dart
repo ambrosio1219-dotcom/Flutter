@@ -19,6 +19,7 @@ class Sound {
   AudioSource? _rain;
   SoundHandle? _rainHandle;
   SoundHandle? _bgmHandle;
+  AudioSource? _bgmSrc;
   int track = 0;
   bool musicOn = true;
 
@@ -56,9 +57,15 @@ class Sound {
       await SoLoud.instance.stop(_bgmHandle!);
       _bgmHandle = null;
     }
+    // 곡은 고를 때 그 곡만 받는다 (처음에는 첫 곡만). 다른 곡으로 바꾸면 이전 곡은 메모리에서 뺀다.
+    if (_bgmSrc != null) {
+      await SoLoud.instance.disposeSource(_bgmSrc!);
+      _bgmSrc = null;
+    }
     if (!musicOn) return;
     try {
       final src = await SoLoud.instance.loadAsset('assets/music/${tracks[track].$1}.ogg');
+      _bgmSrc = src;
       _bgmHandle = SoLoud.instance.play(src, volume: .32, looping: true);
     } catch (e) {
       debugPrint('음악 실패: $e');

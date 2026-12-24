@@ -1463,8 +1463,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     );
   }
 
+  /// 그림을 읽는 짧은 동안. 웹 로딩 화면(web/index.html)과 같은 모양으로 이어진다.
   Widget _loading() => Center(
-    child: Text('방 불을 켜는 중...', style: px(12, color: Pal.paper)),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 160,
+          height: 10,
+          decoration: BoxDecoration(
+            color: Pal.green,
+            border: Border.all(color: Pal.inkSoft, width: 3),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('방 불을 켜는 중', style: px(13, color: Pal.paper)),
+      ],
+    ),
   );
 
   Widget _stage() {

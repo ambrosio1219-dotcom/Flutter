@@ -26,7 +26,7 @@
 
 ## 글꼴 (`assets/fonts/`)
 
-- **Galmuri11, Galmuri11 Bold, GalmuriMono11** (Lee Minseo): [SIL Open Font License 1.1](assets/fonts/OFL.md). 게임에 넣어 배포·판매할 수 있고, 글꼴 파일만 따로 팔 수는 없습니다.
+- **Galmuri11, Galmuri11 Bold, GalmuriMono11** (Lee Minseo): [SIL Open Font License 1.1](assets/fonts/OFL.md). 게임에 넣어 배포·판매할 수 있고, 글꼴 파일만 따로 팔 수는 없습니다. 게임에는 쓰는 글자와 자주 쓰는 한글 2,350자만 남긴 가벼운 판을 넣었습니다(`tool/fonts/subset_fonts.py`, 원본은 `tool/fonts/src/`). 예약된 글꼴 이름이 없는 라이선스라 이름은 그대로 둡니다.
 
 ## 보완 3 (모니터·게임 속 AI·상점)
 - 모니터 바탕화면·앱 아이콘·상점 물건·책상 장비 그림, 방 단계별 색, 문제 출제 틀, 민지 선배 대답, 코드 리뷰 요청, 면접 질문, 일기 문장은 모두 이 프로젝트에서 직접 만들었어요. 외부 AI나 API는 쓰지 않아요.
