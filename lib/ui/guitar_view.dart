@@ -684,16 +684,30 @@ class _GuitarPainter extends CustomPainter {
     }
     // 울림통 (소리 구멍)
     c.drawRect(zone, _p(Color(v.gtr.body)));
-    c.drawCircle(zone.center + const Offset(40, 0), 64, _p(const Color(0xff2a1a12)));
-    c.drawCircle(
-      zone.center + const Offset(40, 0),
-      70,
-      Paint()
-        ..color = const Color(0xff8a5a30)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..isAntiAlias = false,
-    );
+    if (v.gtr.electric) {
+      // 일렉: 픽업 두 개와 브리지
+      for (final dx in const [-10.0, 60.0]) {
+        c.drawRect(
+          Rect.fromCenter(center: zone.center + Offset(dx, 0), width: 26, height: zone.height - 22),
+          _p(const Color(0xff1e1a1c)),
+        );
+      }
+      c.drawRect(
+        Rect.fromCenter(center: zone.center + const Offset(120, 0), width: 10, height: zone.height - 30),
+        _p(const Color(0xffb8b8c0)),
+      );
+    } else {
+      c.drawCircle(zone.center + const Offset(40, 0), 64, _p(const Color(0xff2a1a12)));
+      c.drawCircle(
+        zone.center + const Offset(40, 0),
+        70,
+        Paint()
+          ..color = const Color(0xff8a5a30)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..isAntiAlias = false,
+      );
+    }
     // 리프: 짚을 곳 (노란 칸)
     final r = v.riff;
     if (v.mode == GuitarMode.riff && r != null && v.riffAt < r.notes.length) {
