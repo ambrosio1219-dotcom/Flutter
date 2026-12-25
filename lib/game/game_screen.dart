@@ -25,8 +25,10 @@ import 'decor.dart';
 import '../ui/pixel.dart';
 import '../ui/faces.dart';
 import '../ui/creator.dart';
+import '../ui/guitar_view.dart';
 import '../model/look.dart';
 import 'assets.dart';
+import 'guitar.dart';
 import 'iso.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
@@ -35,7 +37,7 @@ import 'town.dart';
 import 'town_painter.dart';
 import 'world.dart';
 
-enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place }
+enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place, guitar }
 
 class TimedActivity {
   TimedActivity(this.seconds, this.done);
@@ -596,7 +598,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (p.sick && p.medicine > 0) _MenuItem('감기약 먹기 (${p.medicine}개)', _medicine),
         ];
       case 'guitar':
-        return [_MenuItem('기타 치기 · 30분', _guitar)];
+        return [_MenuItem('기타 연주하기', _openGuitar), _MenuItem('가볍게 몇 곡 · 30분', _guitar)];
       case 'bed':
         return [if (late || p.fatigue >= 60) _MenuItem('잠자기 · 아침까지', _sleep), _MenuItem('낮잠 · 1시간 30분', _nap)];
       case 'window':
@@ -700,6 +702,34 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _medicine() {
     setState(() => menuFor = null);
     if (Survival.takeMedicine(p)) _say('감기약을 먹었어요. 푹 자면 내일은 나을 거예요.');
+    _save();
+  }
+
+  /// 기타를 들고 직접 연주한다 (코드 스트로크, 연습곡, 리프).
+  void _openGuitar() {
+    setState(() {
+      menuFor = null;
+      world.player = _standOf('guitar');
+      world.startPose(Pose.guitar);
+      panel = Panel.guitar;
+    });
+  }
+
+  void _closeGuitar(int seconds, int xpGain, String summary) {
+    final before = guitarLevelOf(p.guitarXp);
+    p.guitarXp += xpGain;
+    p.guitarCount++;
+    p.log('guitar');
+    final minutes = (seconds * 1.5).round().clamp(10, 120);
+    p.changeMental(4 + min(6, xpGain));
+    _rest(6 + min(8, seconds ~/ 20));
+    _spend(minutes);
+    world.standUp();
+    setState(() => panel = Panel.none);
+    _leavePov();
+    final after = guitarLevelOf(p.guitarXp);
+    _say(after > before ? '$summary 기타 실력이 Lv.$after가 됐어요!' : summary, seconds: 3.8);
+    _checkAch();
     _save();
   }
 
@@ -1848,6 +1878,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           if (panel == Panel.summary) _summary(),
           if (panel == Panel.place && place != null) _placeView(),
+          if (panel == Panel.guitar)
+            Positioned.fill(
+              child: GuitarView(xp: p.guitarXp, onClose: _closeGuitar),
+            ),
           if (panel == Panel.event && event != null) _eventCard(),
           if (panel == Panel.ending && ending != null) _endingView(),
           if (panel == Panel.settings)

@@ -286,7 +286,7 @@ void main() {
     }
     await room(hotspotById('guitar')!.tap.center);
     await wait(4);
-    await tester.tap(find.textContaining('기타 치기'));
+    await tester.tap(find.textContaining('가볍게 몇 곡'));
     await wait(1.5);
     await shoot(tester, key, 'guitar');
     await wait(2);

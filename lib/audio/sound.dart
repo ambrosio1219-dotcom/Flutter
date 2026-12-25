@@ -1,5 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+
+import 'guitar_synth.dart';
 
 /// 배경 음악, 빗소리, 효과음. 소리를 못 내는 환경에서는 조용히 넘어간다.
 class Sound {
@@ -91,6 +95,69 @@ class Sound {
     final s = _sfx[name];
     if (s == null) return;
     SoLoud.instance.play(s, volume: volume * sfxVolume / .7);
+  }
+
+  // ───── 기타 (줄 소리는 그때그때 만들어 둔다) ─────
+
+  final Map<String, AudioSource> _plucks = {};
+  final Map<String, Future<AudioSource?>> _making = {};
+
+  Future<AudioSource?> _pluckSource(int midi, {bool muted = false, bool harmonic = false}) {
+    final key = '$midi${muted ? 'm' : ''}${harmonic ? 'h' : ''}';
+    final have = _plucks[key];
+    if (have != null) return Future.value(have);
+    return _making[key] ??= () async {
+      try {
+        final src = await SoLoud.instance.loadMem(
+          'pluck_$key.wav',
+          midi < 0 ? GuitarSynth.scratch() : GuitarSynth.pluck(midi, muted: muted, harmonic: harmonic),
+        );
+        _plucks[key] = src;
+        return src;
+      } catch (e) {
+        debugPrint('기타 소리 실패: $e');
+        return null;
+      }
+    }();
+  }
+
+  /// 기타 소리를 미리 만들어 둔다 (처음 튕길 때 늦지 않게).
+  Future<void> warmGuitar(Iterable<int> midis) async {
+    if (!_ready) return;
+    for (final m in midis) {
+      await _pluckSource(m);
+    }
+  }
+
+  /// 줄 하나를 튕긴다. [midi]가 음수면 뮤트 스트로크 '착'. 핸들로 음 높이를 바꿀 수 있다 (밴딩·슬라이드).
+  Future<SoundHandle?> pluck(
+    int midi, {
+    double volume = .55,
+    bool muted = false,
+    bool harmonic = false,
+    double pan = 0,
+  }) async {
+    if (!_ready || sfxVolume <= 0) return null;
+    final src = await _pluckSource(midi, muted: muted, harmonic: harmonic);
+    if (src == null) return null;
+    return SoLoud.instance.play(src, volume: volume * sfxVolume / .7, pan: pan);
+  }
+
+  /// 울리는 음의 높이를 바꾼다 ([semitones] 반음 위로). 밴딩·슬라이드·비브라토에 쓴다.
+  void bend(SoundHandle? h, double semitones) {
+    if (h == null || !_ready) return;
+    try {
+      SoLoud.instance.setRelativePlaySpeed(h, pow(2, semitones / 12).toDouble());
+    } catch (_) {}
+  }
+
+  /// 울리는 음을 멈춘다 (손으로 줄을 막았을 때).
+  void stopNote(SoundHandle? h, {double fade = .05}) {
+    if (h == null || !_ready) return;
+    try {
+      SoLoud.instance.fadeVolume(h, 0, Duration(milliseconds: (fade * 1000).round()));
+      SoLoud.instance.scheduleStop(h, Duration(milliseconds: (fade * 1000).round() + 10));
+    } catch (_) {}
   }
 
   /// 빗소리 크기. [scale] 1이 평소, 낮잠 때는 줄인다.
