@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/assets.dart';
 import 'package:dev_life/game/game_screen.dart';
+import 'package:dev_life/game/iso.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,6 +56,8 @@ void main() {
       }
       await shoot(tester, key, 'pov_desk_lv$lv');
       state.closePanelForTest();
+      await wait(3);
+      await tester.tapAt(state.world.cam.toScreen(Iso.center(2, 4)));
       await wait(3);
       await tester.tapAt(state.world.cam.toScreen(hotspotById('cat')!.tap.center));
       for (var i = 0; i < 120 && state.world.povAlpha < .99; i++) {

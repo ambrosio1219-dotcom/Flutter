@@ -21,8 +21,8 @@ void main() {
     expect(plan.place('plant', const Placement(1, 0, 0)), isFalse, reason: '책상과 겹침');
     expect(plan.place('plant', const Placement(0, 6, 0)), isFalse, reason: '현관 앞자리');
     expect(plan.place('plant', const Placement(-1, 3, 0)), isFalse, reason: '방 밖');
-    expect(plan.place('plant', const Placement(5, 6, 0)), isTrue);
-    expect(plan.placements['plant'], const Placement(5, 6, 0));
+    expect(plan.place('plant', const Placement(5, 2, 0)), isTrue);
+    expect(plan.placements['plant'], const Placement(5, 2, 0));
   });
 
   test('러그 위에는 가구를 둘 수 있다', () {
@@ -33,7 +33,7 @@ void main() {
 
   test('가구를 돌리면 차지하는 칸이 바뀐다', () {
     final plan = RoomPlan();
-    expect(plan.place('radio', const Placement(7, 4, 0)), isTrue);
+    expect(plan.place('radio', const Placement(7, 3, 0)), isTrue);
     final before = plan.tilesOf('bed').toSet();
     final bed = plan.placements['bed']!;
     plan.placements['bed'] = bed.turned();
@@ -43,7 +43,7 @@ void main() {
   });
 
   test('저장한 배치를 그대로 불러오고, 망가진 배치는 처음 배치로 돌아간다', () {
-    final plan = RoomPlan()..place('plant', const Placement(5, 6, 0));
+    final plan = RoomPlan()..place('plant', const Placement(5, 2, 0));
     plan.ensureDecor('beanbag');
     final back = RoomPlan.fromJson(plan.toJson());
     expect(back.placements, plan.placements);

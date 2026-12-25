@@ -116,7 +116,8 @@ class WallFeature {
   final int standX, standY;
 }
 
-const windowFeature = WallFeature('window', '창문', 1.5, 3.7, 34, 88, 0, 2);
+const windowFeature = WallFeature('window', '창문', 1.2, 3.2, 34, 88, 0, 2);
+const bathFeature = WallFeature('bath', '욕실', 3.95, 5.25, 0, 72, 0, 4);
 const doorFeature = WallFeature('door', '현관', 5.7, 7.3, 0, 74, 0, 6);
 
 /// 방 안 가구 배치. 저장할 때는 [toJson]으로 칸만 남긴다.
@@ -132,16 +133,16 @@ class RoomPlan {
     'shelf': Placement(4, 0, 0),
     'coffee': Placement(6, 0, 0),
     'basket': Placement(0, 0, 0),
-    'bed': Placement(0, 4, 1),
-    'lamp': Placement(7, 2, 0),
-    'radio': Placement(7, 4, 0),
+    'bed': Placement(3, 6, 1),
+    'lamp': Placement(7, 1, 0),
+    'radio': Placement(7, 3, 0),
     'plant': Placement(7, 6, 0),
     'catbed': Placement(4, 4, 0),
-    'rug': Placement(3, 3, 0),
+    'rug': Placement(1, 3, 0),
   };
 
   /// 산 소품(1칸짜리)이 처음 놓일 후보 자리.
-  static const decorHomes = <(int, int)>[(5, 6), (2, 6), (5, 2), (2, 2), (6, 5), (1, 3), (3, 6), (6, 3)];
+  static const decorHomes = <(int, int)>[(5, 2), (2, 2), (6, 4), (1, 5), (2, 4), (5, 4), (3, 2), (6, 7)];
 
   static (int, int) sizeOf(FurnitureDef f, int rot) => rot == 0 ? (f.w, f.d) : (f.d, f.w);
 
@@ -264,6 +265,24 @@ class RoomPlan {
     }
   }
 
+  /// 가구를 처음 자리(안 되면 빈자리)에 놓는다. 이미 있으면 그대로.
+  void ensure(String id) {
+    if (placements.containsKey(id)) return;
+    final home = defaults[id];
+    if (home != null && place(id, home)) return;
+    for (final rot in const [0, 1]) {
+      for (var y = 0; y < Iso.rows; y++) {
+        for (var x = 0; x < Iso.cols; x++) {
+          if (place(id, Placement(x, y, rot))) return;
+        }
+      }
+    }
+  }
+
+  void remove(String id) {
+    if (placements.remove(id) != null) _changed();
+  }
+
   void removeMissingDecor(Iterable<String> owned) {
     placements.removeWhere((k, _) => k.startsWith('decor:') && !owned.contains(k.substring(6)));
     _changed();
@@ -291,7 +310,7 @@ class RoomPlan {
         ),
       );
     }
-    for (final w in [windowFeature, doorFeature]) {
+    for (final w in [windowFeature, bathFeature, doorFeature]) {
       final a = Iso.p(0, w.gy0, w.z1), b = Iso.p(0, w.gy1, w.z0);
       final shape = Path()
         ..moveTo(Iso.p(0, w.gy0 - .1, w.z0 - 4).dx, Iso.p(0, w.gy0 - .1, w.z0 - 4).dy)

@@ -43,6 +43,9 @@ class World {
   /// 산 장비 (그림에 보이게).
   Set<String> gear = {};
 
+  /// 좋은 것으로 바꾼 가구 (나머지는 낡은 것으로 그린다).
+  Set<String> upgraded = {'desk', 'bed', 'shelf', 'coffee'};
+
   /// 방 단계 (0~2).
   int roomLevel = 0;
 

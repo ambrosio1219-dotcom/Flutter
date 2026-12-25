@@ -11,7 +11,7 @@ import 'people.dart';
 /// 상점 칸.
 enum ShopCat { decor, gear, cat, room }
 
-const shopCatNames = {ShopCat.decor: '가구·소품', ShopCat.gear: '장비', ShopCat.cat: '고양이', ShopCat.room: '방'};
+const shopCatNames = {ShopCat.decor: '소품', ShopCat.gear: '장비·생활', ShopCat.cat: '고양이', ShopCat.room: '가구·방'};
 
 /// 상점 물건. 소품(decor)은 방에 놓고, 나머지는 가지고 있기만 해도 효과가 있다.
 class ShopItem {
@@ -42,6 +42,18 @@ final shopItems = <ShopItem>[
   const ShopItem('yarn', '털실 공', 10, ShopCat.cat, '고양이 장난감. 방에 놓아요.', effect: '쓰다듬을 때 컨디션 +3'),
   const ShopItem('treats', '고양이 간식', 15, ShopCat.cat, '바삭한 생선 맛.', effect: '고양이 영감 하루 2번'),
   const ShopItem('cattower', '캣타워', 45, ShopCat.cat, '고양이가 높은 곳을 좋아해요. 방에 놓아요.', effect: '쓰다듬을 때 컨디션 +3'),
+  // 보완 5: 가난하게 시작하면 가구를 하나씩 사서 방을 채운다.
+  const ShopItem('f_desk', '원목 책상과 모니터', 60, ShopCat.room, '박스 책상과 낡은 노트북을 보내 줘요.', effect: '공부 효율 +10%'),
+  const ShopItem('f_bed', '포근한 침대', 70, ShopCat.room, '바닥 매트리스와 작별해요.', effect: '자고 나면 컨디션 +10'),
+  const ShopItem('f_shelf', '원목 책장', 40, ShopCat.room, '사과 상자 대신 제대로 된 책장.', effect: '영감 칸 늘 하나 더 차서 시작'),
+  const ShopItem('f_coffee', '커피 머신', 45, ShopCat.room, '조리대에 커피 머신을 올려요.', effect: '커피 내리기가 생겨요'),
+  const ShopItem('f_lamp', '플로어 스탠드', 20, ShopCat.room, '방 한구석을 노랗게 밝혀요.', effect: '스탠드 켜고 끄기'),
+  const ShopItem('f_plant', '큰 화분', 15, ShopCat.room, '물 주는 재미가 있어요.', effect: '물 주기'),
+  const ShopItem('f_radio', '라디오와 협탁', 30, ShopCat.room, '빗소리 위로 음악을.', effect: '라디오로 곡 바꾸기'),
+  const ShopItem('f_rug', '러그', 18, ShopCat.room, '발밑이 따뜻해요.', effect: '방이 아늑해져요'),
+  const ShopItem('f_guitar', '입문용 기타', 65, ShopCat.room, '코드 몇 개면 하루가 달라져요.', effect: '기타 치기'),
+  const ShopItem('food5', '장보기 (5끼)', 15, ShopCat.gear, '냉장고를 채워요. 조리대에서 밥을 해 먹어요.', effect: '냉장고 음식 +5'),
+  const ShopItem('medicine', '감기약', 8, ShopCat.gear, '아플 때 욕실에서 먹어요.', effect: '먹으면 다음 날 나아요'),
   const ShopItem('remodel1', '새 벽지', 120, ShopCat.room, '보랏빛 벽을 차분한 초록 벽지로.', effect: '방 단계 2'),
   const ShopItem('remodel2', '아늑한 작업실', 300, ShopCat.room, '밝은 원목 마루와 크림색 벽.', effect: '방 단계 3', needs: 'remodel1'),
 ];
@@ -50,6 +62,8 @@ ShopItem shopItem(String id) => shopItems.firstWhere((i) => i.id == id);
 
 /// 가지고 있는지 (소품은 방에 놓였는지, 리모델링은 방 단계로).
 bool owns(Progress p, String id) {
+  if (id == 'food5' || id == 'medicine') return false; // 쓰고 또 사는 물건
+  if (id.startsWith('f_')) return !p.poorStart || p.owned.contains(id);
   if (id == 'remodel1') return p.roomLevel >= 1;
   if (id == 'remodel2') return p.roomLevel >= 2;
   return p.owned.contains(id) || p.decor.containsKey(id);
@@ -71,6 +85,10 @@ void buy(Progress p, ShopItem it) {
     p.roomLevel = max(p.roomLevel, 1);
   } else if (it.id == 'remodel2') {
     p.roomLevel = 2;
+  } else if (it.id == 'food5') {
+    p.food += 5;
+  } else if (it.id == 'medicine') {
+    p.medicine++;
   } else if (it.isDecor) {
     p.decor[it.id] = decorById(it.id).home;
   } else {
@@ -97,6 +115,9 @@ int traitStudyBonus(Progress p, int minute) {
 
 double restBonus(Progress p) => owns(p, 'headphones') ? 1.5 : 1;
 int coffeeExtra(Progress p) => owns(p, 'beans') ? 8 : 0;
+
+/// 쓰고 또 사는 물건인지 (상점에서 '가지고 있어요'가 되지 않는다).
+bool consumable(String id) => id == 'food5' || id == 'medicine';
 int petExtra(Progress p) => (owns(p, 'yarn') ? 3 : 0) + (owns(p, 'cattower') ? 3 : 0);
 int catInspirePerDay(Progress p) => owns(p, 'treats') ? 2 : 1;
 int jobsPerDay(Progress p) => owns(p, 'dualmonitor') ? 4 : 3;

@@ -310,6 +310,8 @@ StoryBeat? storyFor(String person, int step) {
 List<StoryBeat> addBond(Progress p, String id, int d) {
   final before = bondLevel(p, id);
   if (d > 0 && p.trait == 'social') d = (d * 1.5).round();
+  // 며칠 안 씻으면 사람들이 살짝 거리를 둔다.
+  if (d > 0 && p.hygiene < 25) d = max(1, d ~/ 2);
   p.bonds[id] = (bondOf(p, id) + d).clamp(0, 100);
   final after = bondLevel(p, id);
   final out = <StoryBeat>[];

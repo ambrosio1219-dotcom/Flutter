@@ -30,6 +30,7 @@ import 'assets.dart';
 import 'iso.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
+import 'survival.dart';
 import 'world.dart';
 
 enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place }
@@ -95,7 +96,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   final List<LifeEvent> eventQueue = [];
 
   /// 오늘 하루가 끝나는 시각. 밤새면 새벽 3시까지.
-  int get _dayEnd => p.allNightTonight ? 27 * 60 : DayClock.endMinute;
+  /// 정해진 잠자는 시간은 없다. 밤을 새우면 새벽 6시에 다음 날로 넘어간다.
+  int get _dayEnd => 30 * 60;
+
+  /// 몸 상태(배고픔·위생·피로)를 마지막으로 계산한 시각.
+  double _needAt = 0;
+  double _complainIn = 20;
 
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
   bool rotateHintShown = false;
@@ -207,11 +213,17 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
         clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
+        if (clock >= 26 * 60 && !p.allNightTonight) {
+          // 새벽 2시가 넘도록 깨어 있으면 밤샘이 된다.
+          p.allNightTonight = true;
+          _toast('새벽 2시. 오늘은 밤을 새우는 중이에요');
+        }
         if (clock >= _dayEnd) {
           clock = _dayEnd - 1.0;
           _endDay(slept: false);
         }
       }
+      _passNeeds(dt);
       if (act != null) {
         act!.seconds -= dt;
         if (act!.seconds <= 0) {
@@ -274,6 +286,41 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     p.minute = clock.floor();
   }
 
+  /// 흐른 시간만큼 배고픔·위생·피로가 바뀐다. 너무 지치면 쓰러진다.
+  void _passNeeds(double dt) {
+    // 새 날 아침이거나 불러오기처럼 시계가 크게 바뀌었으면 그 사이는 세지 않는다.
+    if (clock < _needAt || clock - _needAt > 8 * 60) _needAt = clock;
+    final d = clock - _needAt;
+    if (d >= 1) {
+      if (world.pose == Pose.sleep) {
+        Survival.sleep(p, d / 60);
+      } else {
+        Survival.pass(p, d);
+      }
+      _needAt = clock;
+    }
+    if (panel != Panel.none || act != null || world.pose == Pose.sleep) return;
+    if (Survival.collapsed(p)) {
+      _collapse();
+      return;
+    }
+    _complainIn -= dt;
+    if (_complainIn <= 0) {
+      _complainIn = 25;
+      final c = Survival.complaint(p);
+      if (c != null && thought == null) _say(c);
+    }
+  }
+
+  /// 피로가 끝까지 차서 그 자리에 쓰러져 잠든다.
+  void _collapse() {
+    p.changeCondition(-20);
+    p.changeMental(-10);
+    p.flags.add('collapsed');
+    _toast('너무 지쳐서 쓰러지듯 잠들었어요');
+    _endDay(slept: true);
+  }
+
   void _say(String text, {double seconds = 3.2}) {
     setState(() {
       thought = text;
@@ -331,7 +378,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 새 게임: 만든 캐릭터로 이사 온 첫날 밤부터.
   Future<void> _beginNew(Look look) async {
-    final fresh = Progress()..look = look;
+    // 새 게임은 가진 게 거의 없이 시작한다 (박스 책상, 낡은 노트북, 바닥 매트리스).
+    final fresh = Progress()
+      ..look = look
+      ..poorStart = true
+      ..money = 10
+      ..food = 3;
     await art!.applyLook(look);
     if (!mounted) return;
     setState(() {
@@ -380,6 +432,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   // ───────── 입력 ─────────
 
   void _start() {
+    _needAt = clock;
     setState(() {
       started = true;
       world.standUp();
@@ -502,11 +555,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final late = clock >= 21 * 60;
     switch (id) {
       case 'coffee':
-        return [_MenuItem('커피 내리기 · 15분', _coffee)];
+        return [
+          if (Survival.upgraded(p, 'coffee')) _MenuItem('커피 내리기 · 15분', _coffee),
+          _MenuItem(
+            p.food > 0 ? '밥 해 먹기 · 30분 (냉장고 ${p.food}끼)' : '냉장고가 비었어요 (모니터 상점에서 장보기)',
+            p.food > 0 ? _eat : () => setState(() => menuFor = null),
+          ),
+          _MenuItem('라면 끓이기 · ${Survival.ramenPrice}코인 · 15분', _ramen),
+        ];
+      case 'bath':
+        return [
+          _MenuItem('샤워하기 · 20분', _shower),
+          if (p.sick && p.medicine > 0) _MenuItem('감기약 먹기 (${p.medicine}개)', _medicine),
+        ];
       case 'guitar':
         return [_MenuItem('기타 치기 · 30분', _guitar)];
       case 'bed':
-        return [if (late) _MenuItem('잠자기 · 오늘 마치기', _sleep), _MenuItem('낮잠 · 1시간 30분', _nap)];
+        return [if (late || p.fatigue >= 60) _MenuItem('잠자기 · 아침까지', _sleep), _MenuItem('낮잠 · 1시간 30분', _nap)];
       case 'window':
         return [_MenuItem('비 구경하기 · 10분', _watchRain), _MenuItem('김 서린 유리에 낙서하기', _startDoodle)];
       case 'door':
@@ -555,6 +620,66 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
   }
 
+  void _eat() {
+    setState(() => menuFor = null);
+    if (!Survival.eat(p)) return;
+    world.startPose(Pose.coffee);
+    world.facing = Facing.back;
+    Sound.i.play('coffee', volume: .5);
+    act = TimedActivity(2.4, () {
+      world.pose = Pose.idle;
+      world.facing = Facing.front;
+      _spend(30);
+      p.log('eat');
+      p.changeMental(2);
+      _say(_pick(const ['따뜻한 밥 한 끼. 든든해요.', '계란 하나 얹었더니 맛있어요.', '배가 부르니 기분도 좋아요.']));
+      _save();
+    });
+  }
+
+  void _ramen() {
+    setState(() => menuFor = null);
+    if (!Survival.ramen(p)) {
+      _say('라면 살 돈도 없어요... 외주를 하나 해 볼까.');
+      return;
+    }
+    world.startPose(Pose.coffee);
+    world.facing = Facing.back;
+    Sound.i.play('coffee', volume: .5);
+    act = TimedActivity(2, () {
+      world.pose = Pose.idle;
+      world.facing = Facing.front;
+      _spend(15);
+      p.log('ramen');
+      _say(_pick(const ['후루룩. 국물까지 다 마셨어요.', '라면은 언제나 맛있어요. 내일은 밥을 먹어야지.']));
+      _save();
+    });
+  }
+
+  void _shower() {
+    setState(() => menuFor = null);
+    world.pose = Pose.out;
+    fadeTarget = .7;
+    Sound.i.play('door', volume: .4);
+    act = TimedActivity(2.4, () {
+      fadeTarget = 0;
+      world.pose = Pose.idle;
+      world.player = _standOf('bath');
+      world.facing = Facing.front;
+      Survival.shower(p);
+      _spend(20);
+      p.log('shower');
+      _say(_pick(const ['개운해요. 새사람이 된 기분이에요.', '따뜻한 물에 피로가 조금 풀렸어요.']));
+      _save();
+    });
+  }
+
+  void _medicine() {
+    setState(() => menuFor = null);
+    if (Survival.takeMedicine(p)) _say('감기약을 먹었어요. 푹 자면 내일은 나을 거예요.');
+    _save();
+  }
+
   void _guitar() {
     setState(() => menuFor = null);
     world.player = _standOf('guitar');
@@ -581,6 +706,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.standUp();
       Sound.i.setRainVolume(1);
       _spend(90);
+      _needAt = clock;
+      Survival.sleep(p, 1.5);
       _rest(25);
       p.log('nap');
       p.changeMental(3);
@@ -782,7 +909,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     ending = null;
     p.diary[p.day] = writeDiary(p);
     if (p.diary.length > 30) p.diary.remove(p.diary.keys.reduce(min));
+    // 잔 시간만큼 피로가 풀린다 (밤새웠으면 그대로).
+    if (sleptTonight) {
+      final hours = ((24 + 8) * 60 - clock).clamp(3 * 60, 11 * 60) / 60;
+      Survival.sleep(p, hours.toDouble());
+    } else {
+      Survival.pass(p, 120);
+    }
     p.newDay(slept: sleptTonight);
+    if (sleptTonight && Survival.upgraded(p, 'bed') && p.poorStart) p.changeCondition(10);
+    if (Survival.upgraded(p, 'shelf') && p.poorStart) p.gainInspire();
+    final gotSick = Survival.rollSick(p, Random(p.day * 131 + p.allNighters));
+    if (p.sick) p.condition = min(p.condition, 50);
+    _needAt = p.minute.toDouble();
     final appNews = simulateAppsDay(p, Random(p.day * 7919));
     monitorApp = null;
     activeJob = null;
@@ -798,7 +937,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _refreshMarkers();
     setState(() => panel = Panel.none);
     Sound.i.play('ok', volume: .4);
-    _say('D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.');
+    _say(
+      gotSick
+          ? 'D${p.day} 아침. 몸이 으슬으슬해요... 감기에 걸렸나 봐요.'
+          : (p.sick ? 'D${p.day} 아침. 아직 몸이 무거워요.' : 'D${p.day} 아침. 비는 아직 와요. 오늘도 천천히.'),
+    );
     final teamNews = teamDay(p, Random(p.day * 977));
     if (appNews != null) {
       _toast(appNews);
@@ -1216,7 +1359,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   int _solved(Problem prob, int paid) {
     final before = p.career.title;
     final first = !p.solved.contains(prob.id);
-    final gain = first ? max(1, (prob.reward(paid) * p.focusBonus).round()) + traitStudyBonus(p, clock.floor()) : 1;
+    final gain = first
+        ? max(1, (prob.reward(paid) * p.focusBonus * (Survival.upgraded(p, 'desk') ? 1.1 : 1)).round()) +
+              traitStudyBonus(p, clock.floor())
+        : 1;
     p.addStat(prob.stat, gain);
     // 진로 줄기 문제면 진로 능력치가 1 더 오른다.
     final info = pathInfo(p);
@@ -1364,6 +1510,17 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 방 배치를 걷는 길에 반영하고 저장할 자리에 적어 둔다.
   void _applyFootprints() {
     final plan = RoomLayout.plan;
+    for (final id in Survival.buyable) {
+      if (Survival.hasFurniture(p, id)) {
+        plan.ensure(id);
+      } else {
+        plan.remove(id);
+      }
+    }
+    world.upgraded = {
+      for (final id in Survival.upgradable)
+        if (Survival.upgraded(p, id)) id,
+    };
     for (final e in p.decor.entries) {
       if (!decorById(e.key).wall) plan.ensureDecor(e.key);
     }
@@ -1798,6 +1955,33 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     );
   }
 
+  /// 작은 몸 상태 칸 (꽉 차면 좋음).
+  Widget _need(String label, double v) {
+    final col = v >= 50 ? Pal.teal : (v >= 20 ? Pal.yellow : Pal.coral);
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$label ', style: px(9, color: v < 20 ? Pal.coral : Pal.inkSoft, height: 1.1)),
+          Container(
+            width: 18,
+            height: 6,
+            decoration: BoxDecoration(
+              color: Pal.paperDark,
+              border: Border.all(color: Pal.ink),
+            ),
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: (v / 100).clamp(0.0, 1.0),
+              child: Container(color: col),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _hud() {
     final m = clock.floor();
     return Positioned(
@@ -1872,6 +2056,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   ),
                   const SizedBox(height: 2),
                   Text('${p.money}코인 · 영감 ${'●' * p.inspire}${'○' * (3 - p.inspire)}', style: px(10, height: 1.2)),
+                  const SizedBox(height: 3),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [_need('밥', p.hunger), _need('씻기', p.hygiene), _need('잠', 100 - p.fatigue)],
+                  ),
+                  if (p.sick) Text('감기 · ${p.sickDays}일', style: px(10, color: Pal.coral, height: 1.3)),
                 ],
               ),
             ),
@@ -2053,9 +2243,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _checkAch();
       _save();
       if (it.isDecor && !decorById(it.id).wall) {
+        _applyFootprints();
         _say('${it.name}을(를) 샀어요. 놓을 자리를 골라요.');
-        _startDecorating(select: it.id);
+        _startDecorating(select: 'decor:${it.id}');
         return;
+      }
+      if (it.id.startsWith('f_')) {
+        _applyFootprints();
+        _save();
+        _say('${it.name}이(가) 왔어요. 방이 조금 더 방다워졌어요.');
       }
       setState(() {});
       if (it.isDecor) {

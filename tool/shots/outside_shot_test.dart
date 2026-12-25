@@ -145,6 +145,8 @@ void main() {
     await wait(1.5);
     // 모니터: 친구, 팀플
     state.clock = 13 * 60.0;
+    await room(Iso.center(2, 4));
+    await wait(3);
     await room(hotspotById('desk')!.tap.center);
     for (var i = 0; i < 200 && find.text('학습 나무').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));

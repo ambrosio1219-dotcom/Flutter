@@ -23,6 +23,7 @@ const camZoom = <String, double>{
   'radio': 2.4,
   'lamp': 2.0,
   'door': 2.0,
+  'bath': 2.0,
   'plant': 2.2,
 };
 
@@ -48,7 +49,7 @@ class Camera {
 
   /// 평소에는 사람을 따라가며 조금 가까이 본다. [follow]는 사람 발밑.
   Offset follow = const Offset(RoomLayout.width / 2, RoomLayout.height / 2);
-  static const double baseZoom = 1.55;
+  static const double baseZoom = 1.35;
 
   /// 방 전체를 보여 줄지 (가구 옮기기).
   bool overview = false;

@@ -80,6 +80,29 @@ class Progress {
   /// 비스듬한 방의 가구 배치 (가구 id → [gx, gy, 돌림]). 없으면 처음 배치.
   Object? furni;
 
+  // ───── 보완 5: 생존 ─────
+
+  /// 배부름 0~100 (100이 배부름). 시간이 지나면 준다.
+  double hunger = 80;
+
+  /// 깨끗함 0~100.
+  double hygiene = 80;
+
+  /// 피로 0~100 (100이면 쓰러진다). 깨어 있으면 쌓이고 자면 풀린다.
+  double fatigue = 10;
+
+  /// 아픈 날이 며칠 남았는지 (0이면 건강).
+  int sickDays = 0;
+
+  /// 냉장고에 있는 끼니 수와 약 개수.
+  int food = 3;
+  int medicine = 0;
+
+  /// 가난하게 시작한 새 게임인지. 예전 저장은 가구를 다 가진 채로 이어 간다.
+  bool poorStart = false;
+
+  bool get sick => sickDays > 0;
+
   // ───── 보완 3: 상점·업적·모니터 앱 ─────
 
   /// 상점에서 산 것 중 방에 놓는 소품이 아닌 것 (장비, 고양이 용품, 리모델링).
@@ -250,7 +273,17 @@ class Progress {
   }
 
   /// 컨디션이 좋을수록 공부 보상이 크다.
-  double get focusBonus => (condition >= 70 ? 1.5 : (condition >= 35 ? 1.0 : 0.5)) * (burnedOut ? .5 : 1);
+  double get focusBonus => (condition >= 70 ? 1.5 : (condition >= 35 ? 1.0 : 0.5)) * (burnedOut ? .5 : 1) * needsFactor;
+
+  /// 배고픔·피로·아픔·더러움이 공부와 일에 주는 배수.
+  double get needsFactor {
+    var e = 1.0;
+    if (hunger < 20) e *= .7;
+    if (fatigue > 80) e *= .6;
+    if (sick) e *= .5;
+    if (hygiene < 15) e *= .9;
+    return e;
+  }
 
   Map<String, dynamic> toJson() => {
     'day': day,
@@ -269,6 +302,7 @@ class Progress {
     'side': sideProject,
     'inspire': inspire,
     if (furni != null) 'furni': furni,
+    'needs': [hunger.round(), hygiene.round(), fatigue.round(), sickDays, food, medicine, poorStart ? 1 : 0],
     'decor': {
       for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()],
     },
@@ -336,6 +370,17 @@ class Progress {
     p.sideProject = (j['side'] as num?)?.toInt() ?? 0;
     p.inspire = (j['inspire'] as num?)?.toInt() ?? 1;
     p.furni = j['furni'];
+    final nd = j['needs'];
+    if (nd is List && nd.length >= 7) {
+      double d(int i) => ((nd[i] as num?)?.toDouble() ?? 50).clamp(0, 100);
+      p.hunger = d(0);
+      p.hygiene = d(1);
+      p.fatigue = d(2);
+      p.sickDays = ((nd[3] as num?)?.toInt() ?? 0).clamp(0, 9);
+      p.food = ((nd[4] as num?)?.toInt() ?? 0).clamp(0, 99);
+      p.medicine = ((nd[5] as num?)?.toInt() ?? 0).clamp(0, 99);
+      p.poorStart = nd[6] == 1;
+    }
     final d = j['decor'];
     if (d is Map) {
       for (final e in d.entries) {

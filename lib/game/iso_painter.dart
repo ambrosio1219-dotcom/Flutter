@@ -15,7 +15,11 @@ class IsoState {
     required this.musicOn,
     required this.sleeping,
     required this.treats,
+    this.upgraded = const {'desk', 'bed', 'shelf', 'coffee'},
   });
+
+  /// 좋은 것으로 바꾼 가구. 없으면 낡은 것(박스 책상, 바닥 매트리스 등)으로 그린다.
+  final Set<String> upgraded;
   final double t;
   final int level;
   final bool monitorOn;
@@ -25,6 +29,8 @@ class IsoState {
   final bool musicOn;
   final bool sleeping;
   final bool treats;
+
+  bool up(String id) => upgraded.contains(id);
 }
 
 /// 방 단계별 벽지·바닥 색.
@@ -293,6 +299,24 @@ class IsoPainter {
       p(.04, w.gy0 - .6, w.z1 + 13),
     ], const Color(0xff8a6a4a));
 
+    // 욕실 문 (왼쪽 벽, 흰 문)
+    final b = bathFeature;
+    pen.poly([
+      p(0, b.gy0 - .06, 0),
+      p(0, b.gy1 + .06, 0),
+      p(0, b.gy1 + .06, b.z1 + 4),
+      p(0, b.gy0 - .06, b.z1 + 4),
+    ], const Color(0xff9a8e86));
+    pen.poly([p(0, b.gy0, 0), p(0, b.gy1, 0), p(0, b.gy1, b.z1), p(0, b.gy0, b.z1)], const Color(0xffe4ddd2));
+    pen.poly([
+      p(0, b.gy0 + .2, b.z1 - 22),
+      p(0, b.gy1 - .2, b.z1 - 22),
+      p(0, b.gy1 - .2, b.z1 - 8),
+      p(0, b.gy0 + .2, b.z1 - 8),
+    ], const Color(0xffa9c4d6));
+    pen.dot(p(0, b.gy1 - .14, 34), const Color(0xff8a8f9a), 2, 2);
+    pen.poly([p(0, b.gy0 + .1), p(.5, b.gy0 + .1), p(.5, b.gy1 - .1), p(0, b.gy1 - .1)], const Color(0xffb7c9cf));
+
     // 현관 (왼쪽 벽)
     final d = doorFeature;
     pen.poly([
@@ -372,15 +396,15 @@ class IsoPainter {
     final l = _Local(pen, pl);
     switch (id) {
       case 'desk':
-        _desk(l);
+        s.up('desk') ? _desk(l) : _boxDesk(l);
       case 'guitar':
         _guitar(l);
       case 'shelf':
-        _shelf(l);
+        s.up('shelf') ? _shelf(l) : _crates(l);
       case 'coffee':
-        _counter(l);
+        s.up('coffee') ? _counter(l) : _kitchenette(l);
       case 'bed':
-        _bed(l);
+        s.up('bed') ? _bed(l) : _mattress(l);
       case 'radio':
         _radio(l);
       case 'lamp':
@@ -401,6 +425,11 @@ class IsoPainter {
     final pl = plan.placements['desk'];
     if (pl == null) return;
     final l = _Local(IsoPen(c), pl);
+    if (!s.up('desk')) {
+      // 낡은 방석
+      l.box(.7, 1.1, 1.3, 1.6, 0, 4, const Color(0xff8a6a7a));
+      return;
+    }
     const seat = Color(0xff3d4a6e);
     l.box(.72, 1.18, 1.28, 1.24, 0, 14, const Color(0xff2a2f3f), outline: false);
     l.box(.62, 1.05, 1.38, 1.6, 14, 18, seat);
@@ -458,6 +487,62 @@ class IsoPainter {
     // 작은 화분
     l.box(1.4, .2, 1.55, .32, 30, 35, const Color(0xffc7d6c2), outline: false);
     l.pen.dot(l.at(1.47, .26, 40), const Color(0xff6fbf73), 4, 4);
+  }
+
+  // ───────── 가난한 시작의 낡은 가구 ─────────
+
+  void _boxDesk(_Local l) {
+    // 이삿짐 상자를 책상 삼아, 그 위에 낡은 노트북
+    const card = Color(0xffc49a62);
+    l.box(.3, .2, 1.7, .95, 0, 22, card);
+    l.pen.line(l.at(.3, .95, 11), l.at(1.7, .95, 11), const Color(0xffa47c48));
+    l.box(.7, .2, 1.3, .95, 21, 22.5, const Color(0xffd8b47a), outline: false);
+    // 노트북: 받침과 화면
+    l.box(.72, .45, 1.28, .8, 22, 24, const Color(0xff6a6e7a));
+    l.box(.72, .4, 1.28, .46, 24, 40, const Color(0xff4a4e5a));
+    l.face(.76, 1.24, .46, 26, 38, s.monitorOn ? const Color(0xff2a3a66) : const Color(0xff141a28));
+    if (s.monitorOn) {
+      for (var i = 0; i < 4; i++) {
+        final z = 35.0 - ((i * 3 + s.typing * 7) % 9);
+        l.face(.8, .9 + (i % 3) * .08, .465, z, z + 1, const Color(0xff7fd1b9));
+      }
+    }
+    // 스티커 한 장
+    l.pen.dot(l.at(1.4, .95, 15), const Color(0xffe58a9a), 3, 3);
+  }
+
+  void _mattress(_Local l) {
+    l.box(.1, .2, 1.9, 2.9, 0, 6, const Color(0xffd8d2dc));
+    l.box(.25, .3, 1.0, .75, 6, 9, const Color(0xfff2eef6));
+    final blanket = const Color(0xff7a8a9a);
+    l.box(.15, s.sleeping ? .9 : 1.3, 1.85, 2.85, 6, s.sleeping ? 12 : 8, blanket, top: const Color(0xff8a9aaa));
+    if (s.sleeping) l.box(.6, 1.1, 1.4, 2.3, 12, 16, blanket, top: const Color(0xff8a9aaa), outline: false);
+  }
+
+  void _crates(_Local l) {
+    const wood = Color(0xffb08a5a);
+    for (final (x0, z0) in [(.1, 0.0), (1.0, 0.0), (.55, 22.0)]) {
+      l.box(x0, .1, x0 + .85, .8, z0, z0 + 22, wood);
+      l.face(x0 + .08, x0 + .77, .8, z0 + 4, z0 + 18, const Color(0xff7a5a3a));
+      l.pen.line(l.at(x0, .8, z0 + 11), l.at(x0 + .85, .8, z0 + 11), const Color(0xffc8a26e));
+    }
+    // 책 몇 권
+    l.box(.2, .25, .3, .7, 0, 14, const Color(0xff9aa8ff), outline: false);
+    l.box(.32, .25, .4, .7, 0, 12, const Color(0xffe58a9a), outline: false);
+    l.box(1.1, .25, 1.18, .7, 0, 13, const Color(0xfff2c879), outline: false);
+  }
+
+  void _kitchenette(_Local l) {
+    // 작은 냉장고와 개수대, 전기 레인지 하나
+    l.box(.1, .1, .8, .85, 0, 44, const Color(0xffe8e4dc));
+    l.face(.16, .74, .85, 26, 42, const Color(0xfff2efe8));
+    l.pen.dot(l.at(.7, .85, 34), const Color(0xff8a8f9a), 1, 6);
+    l.box(.9, .1, 1.9, .9, 0, 34, const Color(0xff8a8a92));
+    l.box(.9, .06, 1.9, .94, 34, 37, const Color(0xffb8b8c0));
+    l.box(1.05, .25, 1.45, .7, 37, 38, const Color(0xff3a3a44), outline: false);
+    l.box(1.6, .2, 1.85, .45, 37, 50, const Color(0xff8a8f9a), outline: false);
+    // 냄비
+    l.box(1.1, .3, 1.4, .62, 38, 46, const Color(0xffb8b8c0));
   }
 
   void _guitar(_Local l) {

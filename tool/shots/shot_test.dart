@@ -148,7 +148,7 @@ void main() {
     await wait(.3);
     await back();
     // 바닥을 누르면 걸어가면서 방 전체로 돌아온다.
-    await room(Iso.center(4, 6));
+    await room(Iso.center(5, 3));
     await wait(3);
     await room(hotspotById('cat')!.tap.center);
     await wait(5);
