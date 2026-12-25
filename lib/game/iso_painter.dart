@@ -16,7 +16,11 @@ class IsoState {
     required this.sleeping,
     required this.treats,
     this.upgraded = const {'desk', 'bed', 'shelf', 'coffee'},
+    this.guitarBody = 0xffd08a3a,
   });
+
+  /// 기타 몸통 색 (든 기타 브랜드).
+  final int guitarBody;
 
   /// 좋은 것으로 바꾼 가구. 없으면 낡은 것(박스 책상, 바닥 매트리스 등)으로 그린다.
   final Set<String> upgraded;
@@ -553,8 +557,8 @@ class IsoPainter {
     if (s.guitarOut) return;
     // 기타 (앞에서 본 모양으로 세워 둔다)
     final c0 = base + const Offset(0, -14);
-    final body = const Color(0xffd08a3a);
-    final edge = const Color(0xff7a4a22);
+    final body = Color(s.guitarBody);
+    final edge = _shade(body, .55);
     void row(double y, double w, Color col) => l.pen.dot(Offset(c0.dx - w / 2, c0.dy + y), col, w, 1);
     const shape = [
       (-24, 8),

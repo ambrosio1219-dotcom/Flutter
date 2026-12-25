@@ -10,7 +10,14 @@ class GuitarSynth {
   static double freq(int midi) => 440 * pow(2, (midi - 69) / 12).toDouble();
 
   /// 한 줄을 튕긴 소리 (16비트 모노 WAV). [muted]면 팜뮤트처럼 짧고 둔하게, [harmonic]이면 맑은 배음.
-  static Uint8List pluck(int midi, {double seconds = 1.8, bool muted = false, bool harmonic = false, int seed = 1}) {
+  static Uint8List pluck(
+    int midi, {
+    double seconds = 1.8,
+    bool muted = false,
+    bool harmonic = false,
+    int seed = 1,
+    double tone = .5,
+  }) {
     final f = freq(harmonic ? midi + 12 : midi);
     final n = (rate * (muted ? .35 : seconds)).round();
     final period = max(2, (rate / f).round());
@@ -28,7 +35,7 @@ class GuitarSynth {
     }
     final out = Float64List(n);
     var idx = 0;
-    final damp = muted ? .90 : (harmonic ? .998 : .996);
+    final damp = muted ? .90 : (harmonic ? .998 : .993 + tone * .005);
     for (var i = 0; i < n; i++) {
       final next = (idx + 1) % period;
       final v = buf[idx];
@@ -39,7 +46,7 @@ class GuitarSynth {
     // 몸통 울림: 아주 약한 저역 강조와 끝을 부드럽게
     var lp = 0.0;
     for (var i = 0; i < n; i++) {
-      lp += (out[i] - lp) * (muted ? .25 : .55);
+      lp += (out[i] - lp) * (muted ? .25 : .35 + tone * .45);
       final fadeOut = i > n - 600 ? (n - i) / 600 : 1.0;
       final attack = i < 40 ? i / 40 : 1.0;
       out[i] = lp * fadeOut * attack;

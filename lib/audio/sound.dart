@@ -102,15 +102,20 @@ class Sound {
   final Map<String, AudioSource> _plucks = {};
   final Map<String, Future<AudioSource?>> _making = {};
 
+  /// 지금 든 기타의 소리 결 (0 따뜻함 ~ 1 쨍함). 바꾸면 새 소리를 만든다.
+  double guitarTone = .5;
+
   Future<AudioSource?> _pluckSource(int midi, {bool muted = false, bool harmonic = false}) {
-    final key = '$midi${muted ? 'm' : ''}${harmonic ? 'h' : ''}';
+    final key = '$midi${muted ? 'm' : ''}${harmonic ? 'h' : ''}t${(guitarTone * 10).round()}';
     final have = _plucks[key];
     if (have != null) return Future.value(have);
     return _making[key] ??= () async {
       try {
         final src = await SoLoud.instance.loadMem(
           'pluck_$key.wav',
-          midi < 0 ? GuitarSynth.scratch() : GuitarSynth.pluck(midi, muted: muted, harmonic: harmonic),
+          midi < 0
+              ? GuitarSynth.scratch()
+              : GuitarSynth.pluck(midi, muted: muted, harmonic: harmonic, tone: guitarTone),
         );
         _plucks[key] = src;
         return src;

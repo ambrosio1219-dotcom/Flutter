@@ -452,6 +452,7 @@ class ScenePainter extends CustomPainter {
       sleeping: world.pose == Pose.sleep,
       treats: world.gear.contains('treats'),
       upgraded: world.upgraded,
+      guitarBody: world.guitarBody,
     ),
   );
 

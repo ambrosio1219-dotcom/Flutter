@@ -5,13 +5,20 @@ import '../learn/content.dart';
 import '../model/progress.dart';
 import 'career_path.dart';
 import 'decor.dart';
+import 'guitar.dart';
 import 'my_app_sim.dart';
 import 'people.dart';
 
 /// 상점 칸.
-enum ShopCat { decor, gear, cat, room }
+enum ShopCat { decor, gear, cat, room, guitar }
 
-const shopCatNames = {ShopCat.decor: '소품', ShopCat.gear: '장비·생활', ShopCat.cat: '고양이', ShopCat.room: '가구·방'};
+const shopCatNames = {
+  ShopCat.decor: '소품',
+  ShopCat.gear: '장비·생활',
+  ShopCat.cat: '고양이',
+  ShopCat.room: '가구·방',
+  ShopCat.guitar: '기타',
+};
 
 /// 상점 물건. 소품(decor)은 방에 놓고, 나머지는 가지고 있기만 해도 효과가 있다.
 class ShopItem {
@@ -51,7 +58,16 @@ final shopItems = <ShopItem>[
   const ShopItem('f_plant', '큰 화분', 15, ShopCat.room, '물 주는 재미가 있어요.', effect: '물 주기'),
   const ShopItem('f_radio', '라디오와 협탁', 30, ShopCat.room, '빗소리 위로 음악을.', effect: '라디오로 곡 바꾸기'),
   const ShopItem('f_rug', '러그', 18, ShopCat.room, '발밑이 따뜻해요.', effect: '방이 아늑해져요'),
-  const ShopItem('f_guitar', '입문용 기타', 65, ShopCat.room, '코드 몇 개면 하루가 달라져요.', effect: '기타 치기'),
+  for (final g in guitarModels)
+    ShopItem(
+      g.id,
+      g.fullName,
+      g.price,
+      ShopCat.guitar,
+      g.blurb,
+      effect: g.effect,
+      needs: g.id == 'f_guitar' ? null : 'f_guitar',
+    ),
   const ShopItem('food5', '장보기 (5끼)', 15, ShopCat.gear, '냉장고를 채워요. 조리대에서 밥을 해 먹어요.', effect: '냉장고 음식 +5'),
   const ShopItem('medicine', '감기약', 8, ShopCat.gear, '아플 때 욕실에서 먹어요.', effect: '먹으면 다음 날 나아요'),
   const ShopItem('remodel1', '새 벽지', 120, ShopCat.room, '보랏빛 벽을 차분한 초록 벽지로.', effect: '방 단계 2'),
@@ -64,6 +80,7 @@ ShopItem shopItem(String id) => shopItems.firstWhere((i) => i.id == id);
 bool owns(Progress p, String id) {
   if (id == 'food5' || id == 'medicine') return false; // 쓰고 또 사는 물건
   if (id.startsWith('f_')) return !p.poorStart || p.owned.contains(id);
+  if (id.startsWith('g_')) return p.owned.contains(id);
   if (id == 'remodel1') return p.roomLevel >= 1;
   if (id == 'remodel2') return p.roomLevel >= 2;
   return p.owned.contains(id) || p.decor.containsKey(id);
@@ -93,6 +110,8 @@ void buy(Progress p, ShopItem it) {
     p.decor[it.id] = decorById(it.id).home;
   } else {
     p.owned.add(it.id);
+    // 새 기타를 사면 바로 그 기타를 든다
+    if (it.id.startsWith('g_') || it.id == 'f_guitar') p.guitar = it.id;
   }
   p.log('buy', it.name);
 }

@@ -216,6 +216,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
     world.gear = p.owned;
     world.roomLevel = p.roomLevel;
+    world.guitarBody = _guitarModel().body;
     world.update(dt);
     final tw = town;
     if (tw != null) {
@@ -715,8 +716,20 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
   }
 
-  void _closeGuitar(int seconds, int xpGain, String summary) {
+  /// 지금 드는 기타. 고른 게 없으면 가진 것 중 가장 좋은 것.
+  GuitarModel _guitarModel() {
+    if (p.guitar.isNotEmpty && (owns(p, p.guitar))) return guitarModel(p.guitar);
+    GuitarModel best = guitarModels.first;
+    for (final g in guitarModels) {
+      if (owns(p, g.id)) best = g;
+    }
+    return best;
+  }
+
+  void _closeGuitar(int seconds, int xpGain, String summary, Set<String> techs) {
     final before = guitarLevelOf(p.guitarXp);
+    final firstTech = techs.difference(p.techniques);
+    p.techniques.addAll(techs);
     p.guitarXp += xpGain;
     p.guitarCount++;
     p.log('guitar');
@@ -728,7 +741,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() => panel = Panel.none);
     _leavePov();
     final after = guitarLevelOf(p.guitarXp);
-    _say(after > before ? '$summary 기타 실력이 Lv.$after가 됐어요!' : summary, seconds: 3.8);
+    _say(
+      after > before
+          ? '$summary 기타 실력이 Lv.$after가 됐어요!'
+          : (firstTech.isNotEmpty
+                ? '$summary 새로 익힌 주법: ${firstTech.map((t) => techniqueNames[t]).join(', ')}'
+                : summary),
+      seconds: 3.8,
+    );
     _checkAch();
     _save();
   }
@@ -1156,6 +1176,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     act = TimedActivity(1, () {
       fadeTarget = 0;
       setState(() => town = null);
+      _applyFootprints(); // 밖에서 산 가구(기타 등)를 방에 들인다
       world.pose = Pose.idle;
       world.player = _standOf('door');
       world.facing = Facing.front;
@@ -1880,7 +1901,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (panel == Panel.place && place != null) _placeView(),
           if (panel == Panel.guitar)
             Positioned.fill(
-              child: GuitarView(xp: p.guitarXp, onClose: _closeGuitar),
+              child: GuitarView(xp: p.guitarXp, onClose: _closeGuitar, model: _guitarModel(), known: p.techniques),
             ),
           if (panel == Panel.event && event != null) _eventCard(),
           if (panel == Panel.ending && ending != null) _endingView(),

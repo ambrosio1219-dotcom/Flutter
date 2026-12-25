@@ -1,5 +1,8 @@
 import 'dart:math';
 
+import 'economy.dart';
+import 'guitar.dart';
+
 import '../model/progress.dart';
 import '../model/team.dart';
 
@@ -717,6 +720,25 @@ final places = <Place>[
     }),
   ]),
   // 보완 5: 동네에 생긴 곳
+  Place('music', '현음 악기점', '벽마다 기타가 걸려 있어요. 사장님이 한 번 쳐 보라며 웃어요.', 11 * 60, 21 * 60, [
+    for (final g in guitarModels)
+      PlaceAction(g.id, '${g.brand} ${g.name}', 15, '${g.price}코인 · ${g.effect}', (p, r) {
+        final it = shopItem(g.id);
+        if (owns(p, g.id)) {
+          p.guitar = g.id;
+          return ('${g.fullName}을(를) 다시 들었어요. 손에 익은 소리.', const []);
+        }
+        final why = cantBuy(p, it);
+        if (why != null) return ('${g.fullName}: $why', const []);
+        buy(p, it);
+        return ('${g.fullName}을(를) 샀어요! ${g.blurb} (${g.effect})', const []);
+      }),
+    PlaceAction('try', '진열된 기타 쳐 보기', 20, '멘탈 +4 · 기타 실력 +1', (p, r) {
+      p.changeMental(4);
+      p.guitarXp += 1;
+      return ('비싼 기타는 역시 소리가 달라요. 언젠가는... 기타 실력 +1', const []);
+    }),
+  ]),
   Place('store', '편의점', '24시간 불이 켜진 동네 편의점. 비 오는 밤에도 따뜻해요.', 0, 30 * 60, [
     PlaceAction('groceries', '장보기 (5끼)', 10, '15코인 · 냉장고 음식 +5', (p, r) {
       if (p.money < 15) return ('장보기는 15코인이에요. 지갑이 가벼워요.', const []);

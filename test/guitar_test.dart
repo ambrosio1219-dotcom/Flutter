@@ -3,10 +3,31 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/audio/guitar_synth.dart';
+import 'package:dev_life/game/economy.dart';
 import 'package:dev_life/game/guitar.dart';
+import 'package:dev_life/model/progress.dart';
 import 'package:dev_life/ui/guitar_view.dart';
 
 void main() {
+  test('가상 브랜드 기타는 첫 기타가 있어야 사고, 사면 바로 든다', () {
+    final p = Progress()
+      ..poorStart = true
+      ..money = 1000;
+    expect(cantBuy(p, shopItem('g_noeul')), contains('먼저'));
+    buy(p, shopItem('f_guitar'));
+    expect(p.guitar, 'f_guitar');
+    expect(cantBuy(p, shopItem('g_noeul')), isNull);
+    buy(p, shopItem('g_noeul'));
+    expect(p.guitar, 'g_noeul');
+    expect(owns(p, 'g_noeul'), isTrue);
+    expect(guitarModel('g_noeul').bendRange, 3);
+    final back = Progress.decode(p.encode());
+    expect(back.guitar, 'g_noeul');
+    for (final g in guitarModels) {
+      expect(['펜더', '깁슨', '야마하', '테일러', '마틴', 'Fender', 'Gibson'].any((x) => g.brand.contains(x)), isFalse);
+    }
+  });
+
   test('줄 소리는 올바른 WAV 이고 음 높이가 맞다', () {
     final wav = GuitarSynth.pluck(45); // A2 110Hz
     final b = ByteData.sublistView(wav);
@@ -53,7 +74,7 @@ void main() {
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 0, onClose: (s, x, _) => gained = x)),
+        child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 0, onClose: (s, x, _, _) => gained = x)),
       ),
     );
     await tester.tap(find.text('연습곡'));
@@ -76,5 +97,47 @@ void main() {
     expect(st.xpGain, greaterThan(3));
     await tester.tap(find.text('내려놓기'));
     expect(gained, st.xpGain);
+  });
+
+  testWidgets('지판 위 손가락으로 밴딩·슬라이드·해머링·풀링오프를 한다', (tester) async {
+    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    Set<String>? techs;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 0, onClose: (_, _, _, t) => techs = t)),
+      ),
+    );
+    await tester.tap(find.text('리프'));
+    await tester.pump();
+    Offset at(int s, int f) => Offset(
+      (GuitarViewState.fretX(f) + GuitarViewState.fretX(f - 1)) / 2,
+      GuitarViewState.stringY(s, GuitarViewState.neck),
+    );
+    // 밴딩: 짚고 위로 밀기
+    var g = await tester.startGesture(at(2, 3));
+    await tester.pump();
+    await g.moveBy(const Offset(0, -6));
+    await g.moveBy(const Offset(0, -14));
+    await tester.pump();
+    await g.up();
+    // 슬라이드: 짚고 옆으로 끌기
+    g = await tester.startGesture(at(3, 2));
+    await g.moveTo(at(3, 4) + const Offset(0, 2));
+    await tester.pump();
+    await g.up();
+    // 해머링과 풀링오프: 낮은 자리를 짚고 울리는 동안 높은 자리를 두드렸다 떼기
+    final low = await tester.startGesture(at(1, 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    final high = await tester.startGesture(at(1, 4));
+    await tester.pump(const Duration(milliseconds: 100));
+    await high.up();
+    await tester.pump();
+    await low.up();
+    await tester.pump();
+    await tester.tap(find.text('내려놓기'));
+    expect(techs, containsAll(['bend', 'slide', 'hammer', 'pull', 'tap']));
   });
 }

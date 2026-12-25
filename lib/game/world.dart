@@ -46,6 +46,9 @@ class World {
   /// 좋은 것으로 바꾼 가구 (나머지는 낡은 것으로 그린다).
   Set<String> upgraded = {'desk', 'bed', 'shelf', 'coffee'};
 
+  /// 기타 스탠드에 걸린 기타의 몸통 색.
+  int guitarBody = 0xffd08a3a;
+
   /// 방 단계 (0~2).
   int roomLevel = 0;
 

@@ -90,3 +90,95 @@ int judgeStrum({required String want, required String? held, required double off
   if (held != want) return 0;
   return offsetSec.abs() <= beatWindow(level) ? 2 : 1;
 }
+
+// ───── 기타 브랜드 (모두 가상의 이름) ─────
+
+/// 살 수 있는 기타. 소리 결([tone]), 연습 효과, 밴딩 폭이 다르다.
+class GuitarModel {
+  const GuitarModel(
+    this.id,
+    this.brand,
+    this.name,
+    this.price,
+    this.body,
+    this.tone,
+    this.blurb,
+    this.effect, {
+    this.xpMul = 1,
+    this.bendRange = 2,
+    this.songBonus = 0,
+    this.electric = false,
+  });
+  final String id;
+  final String brand;
+  final String name;
+  final int price;
+  final int body; // 몸통 색 (ARGB)
+  final double tone; // 0 어둡고 따뜻함 ~ 1 밝고 쨍함
+  final String blurb;
+  final String effect;
+  final double xpMul;
+  final int bendRange;
+  final int songBonus; // 연습곡 점수 덤 (%)
+  final bool electric;
+
+  String get fullName => '$brand $name';
+}
+
+const guitarModels = <GuitarModel>[
+  GuitarModel('f_guitar', '빗소리 공방', '입문용 통기타', 65, 0xffd08a3a, .5, '첫 기타로 딱 좋은 소박한 소리.', '기타 치기'),
+  GuitarModel('g_dalmuri', '달무리 기타', '여행용 미니', 90, 0xffb8c8d8, .7, '작고 가벼워서 어디든 들고 다녀요.', '공원에서 치면 멘탈 +4', xpMul: 1.1),
+  GuitarModel(
+    'g_saebyeok',
+    '새벽현악',
+    'D-30 드레드넛',
+    150,
+    0xff8a5a3a,
+    .35,
+    '깊고 묵직한 울림. 코드가 꽉 차요.',
+    '연습 효과 +25%',
+    xpMul: 1.25,
+  ),
+  GuitarModel(
+    'g_noeul',
+    '노을 일렉트릭',
+    'NS-1 일렉',
+    220,
+    0xffe07a6a,
+    .9,
+    '밴딩이 쭉쭉 늘어나는 가는 줄.',
+    '밴딩 3반음, 연습 효과 +20%',
+    xpMul: 1.2,
+    bendRange: 3,
+    electric: true,
+  ),
+  GuitarModel(
+    'g_gureum',
+    '구름결',
+    '할로우바디 커스텀',
+    320,
+    0xff3a4a6e,
+    .6,
+    '따뜻하고 부드러운, 한 번 쳐 보면 잊기 힘든 소리.',
+    '연습곡 점수 +10%, 연습 효과 +40%',
+    xpMul: 1.4,
+    songBonus: 10,
+    electric: true,
+  ),
+];
+
+GuitarModel guitarModel(String id) => guitarModels.firstWhere((g) => g.id == id, orElse: () => guitarModels.first);
+
+/// 기타 테크닉. 처음 써 보면 기억해 두고 경험치를 준다.
+const techniqueNames = <String, String>{
+  'bend': '밴딩',
+  'vibrato': '비브라토',
+  'slide': '슬라이드',
+  'hammer': '해머링',
+  'pull': '풀링오프',
+  'trill': '트릴',
+  'tap': '태핑',
+  'harmonic': '하모닉스',
+  'palm': '팜뮤트',
+  'mute': '뮤트 스트로크',
+};

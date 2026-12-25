@@ -106,6 +106,12 @@ class Progress {
   /// 기타 연습 경험치 (guitar.dart 의 단계).
   int guitarXp = 0;
 
+  /// 지금 드는 기타 (guitar.dart 의 GuitarModel id). 비면 첫 기타.
+  String guitar = '';
+
+  /// 써 본 기타 테크닉.
+  final Set<String> techniques = {};
+
   // ───── 보완 3: 상점·업적·모니터 앱 ─────
 
   /// 상점에서 산 것 중 방에 놓는 소품이 아닌 것 (장비, 고양이 용품, 리모델링).
@@ -306,6 +312,8 @@ class Progress {
     'inspire': inspire,
     if (furni != null) 'furni': furni,
     'gxp': guitarXp,
+    'gtr': guitar,
+    'tech': techniques.toList(),
     'needs': [hunger.round(), hygiene.round(), fatigue.round(), sickDays, food, medicine, poorStart ? 1 : 0],
     'decor': {
       for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()],
@@ -375,6 +383,9 @@ class Progress {
     p.inspire = (j['inspire'] as num?)?.toInt() ?? 1;
     p.furni = j['furni'];
     p.guitarXp = ((j['gxp'] as num?)?.toInt() ?? 0).clamp(0, 99999);
+    p.guitar = j['gtr'] as String? ?? '';
+    final tech = j['tech'];
+    if (tech is List) p.techniques.addAll(tech.whereType<String>());
     final nd = j['needs'];
     if (nd is List && nd.length >= 7) {
       double d(int i) => ((nd[i] as num?)?.toDouble() ?? 50).clamp(0, 100);

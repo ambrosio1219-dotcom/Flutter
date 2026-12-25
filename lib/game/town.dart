@@ -72,9 +72,10 @@ class Building {
 
 const buildings = <Building>[
   Building('home', '우리 집', 1, 1, 3, 3, 92, 'y', Color(0xff9a8a7a), Color(0xff5a4a46)),
-  Building('school', '학교 실습실', 9, 0, 4, 4, 104, 'y', Color(0xffc9b89a), Color(0xff7a5a4a), place: 'school'),
+  Building('school', '학교 실습실', 9, 0, 3, 4, 104, 'y', Color(0xffc9b89a), Color(0xff7a5a4a), place: 'school'),
   Building('cafe', '빗소리 카페', 1, 9, 3, 2, 66, 'x', Color(0xff7a9a8a), Color(0xff4a5a52), place: 'cafe'),
   Building('store', '편의점', 1, 12, 2, 2, 54, 'x', Color(0xffe4e0d8), Color(0xff4a7aa8), place: 'store'),
+  Building('music', '현음 악기점', 12, 1, 2, 2, 60, 'y', Color(0xff6a5a7a), Color(0xff3a2e4a), place: 'music'),
   Building('office', '선배네 회사', 9, 9, 2, 3, 120, 'x', Color(0xff8a96aa), Color(0xff3a4256), place: 'office'),
 ];
 

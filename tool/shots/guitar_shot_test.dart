@@ -2,6 +2,7 @@
 // flutter test tool/shots/guitar_shot_test.dart
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dev_life/game/guitar.dart';
 import 'package:dev_life/ui/guitar_view.dart';
 
 import 'creator_shot_test.dart' show loadFonts, shoot;
@@ -18,7 +19,11 @@ void main() {
         textDirection: TextDirection.ltr,
         child: RepaintBoundary(
           key: key,
-          child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 30, onClose: (_, _, _) {})),
+          child: SizedBox(
+            width: 360,
+            height: 720,
+            child: GuitarView(xp: 30, onClose: (_, _, _, _) {}, model: guitarModels[3]),
+          ),
         ),
       ),
     );

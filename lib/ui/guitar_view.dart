@@ -11,12 +11,18 @@ import 'pixel.dart';
 /// 기타 연주 화면. 코드를 잡고 줄을 쓸어내리거나, 지판을 짚어 한 음씩 친다.
 /// 미니게임이 아니라 실제로 치는 느낌을 주는 게 먼저이고, 연습곡과 리프는 따라 칠 길잡이다.
 class GuitarView extends StatefulWidget {
-  const GuitarView({super.key, required this.xp, required this.onClose});
+  const GuitarView({super.key, required this.xp, required this.onClose, this.model, this.known = const {}});
 
   final int xp;
 
-  /// 내려놓을 때: 친 시간(초), 얻은 경험치, 한 줄 소감.
-  final void Function(int seconds, int xpGain, String summary) onClose;
+  /// 든 기타 (몸통 색, 소리 결, 밴딩 폭). 없으면 첫 기타.
+  final GuitarModel? model;
+
+  /// 전에 써 본 테크닉 (처음 쓰면 경험치를 더 준다).
+  final Set<String> known;
+
+  /// 내려놓을 때: 친 시간(초), 얻은 경험치, 한 줄 소감, 이번에 써 본 테크닉.
+  final void Function(int seconds, int xpGain, String summary, Set<String> techniques) onClose;
 
   @override
   State<GuitarView> createState() => GuitarViewState();
@@ -40,6 +46,19 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
 
   /// 리프 모드에서 줄마다 짚은 프렛 (손가락이 닿아 있는 동안).
   final Map<int, (int, int)> _fretting = {}; // 포인터 → (줄, 프렛)
+  final Map<int, _Press> _press = {}; // 포인터 → 처음 짚은 자리와 소리
+  final List<double> _lastPluckAt = List.filled(6, -9);
+  final List<double> _legatoAt = [];
+
+  // 테크닉
+  bool harmonics = false;
+  bool palmMute = false;
+  bool muteStrum = false;
+  final Set<String> used = {};
+  String? flash;
+  double flashFor = 0;
+
+  GuitarModel get gtr => widget.model ?? guitarModels.first;
 
   // 연습곡
   PracticeSong? song;
@@ -72,6 +91,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
   void initState() {
     super.initState();
     _ticker = createTicker(_tick)..start();
+    Sound.i.guitarTone = gtr.tone;
     Sound.i.warmGuitar({for (final c in chords) ...c.notes});
   }
 
@@ -89,6 +109,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     final dt = ((e - _last).inMicroseconds / 1e6).clamp(0.0, .1);
     _last = e;
     t += dt;
+    if (flashFor > 0) flashFor -= dt;
     for (var i = 0; i < 6; i++) {
       _vibe[i] = max(0, _vibe[i] - dt * 1.4);
     }
@@ -106,6 +127,17 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     setState(() {});
   }
 
+  // ───── 테크닉 ─────
+
+  void _tech(String id) {
+    flash = techniqueNames[id];
+    flashFor = 1.1;
+    if (used.add(id) && !widget.known.contains(id)) {
+      xpGain += 2;
+      note = '처음 해 본 ${techniqueNames[id]}! 기타 실력 +2';
+    }
+  }
+
   // ───── 소리 ─────
 
   /// 줄 [s]를 튕긴다. 리프에서 짚은 프렛이 있으면 그 음, 코드 모드면 잡은 코드의 음.
@@ -121,11 +153,19 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
       fret = c == null ? 0 : c.frets[s];
       if (fret < 0) return; // 치지 않는 줄
     }
-    final midi = openStrings[s] + fret!;
-    Sound.i.stopNote(_ringing[s], fade: .03);
-    Sound.i.pluck(midi, volume: volume, pan: (s - 2.5) * .08).then((h) => _ringing[s] = h);
-    _vibe[s] = 1;
+    _sound(s, openStrings[s] + fret!, volume: volume, muted: palmMute && mode != GuitarMode.riff);
     if (mode == GuitarMode.riff) _riffNote(s, fret);
+  }
+
+  /// 줄 [s]에서 [midi] 음을 낸다 (그 줄에서 울리던 소리는 멈춘다).
+  void _sound(int s, int midi, {double volume = .5, bool muted = false, bool harmonic = false}) {
+    Sound.i.stopNote(_ringing[s], fade: .03);
+    _ringing[s] = null;
+    Sound.i
+        .pluck(midi, volume: volume, muted: muted, harmonic: harmonic, pan: (s - 2.5) * .08)
+        .then((h) => _ringing[s] = h);
+    _vibe[s] = muted ? .4 : 1;
+    _lastPluckAt[s] = t;
   }
 
   // ───── 손가락 ─────
@@ -135,13 +175,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
   void _down(PointerDownEvent e) {
     final p = e.localPosition;
     if (neck.contains(p)) {
-      if (mode == GuitarMode.riff) {
-        final s = _stringAt(p.dy, neck);
-        final f = _fretAt(p.dx);
-        _fretting[e.pointer] = (s, f);
-        // 지판을 누르면 그 음이 바로 난다 (손가락으로 두드리는 주법)
-        _pluck(s, volume: .45);
-      }
+      if (mode == GuitarMode.riff) _fretDown(e.pointer, p);
       return;
     }
     if (strumZone.contains(p)) {
@@ -150,6 +184,10 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
   }
 
   void _move(PointerMoveEvent e) {
+    if (_press.containsKey(e.pointer)) {
+      _fretMove(e.pointer, e.localPosition);
+      return;
+    }
     final y0 = _lastY[e.pointer];
     if (y0 == null) return;
     final y1 = e.localPosition.dy;
@@ -157,7 +195,19 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     for (var s = 0; s < 6; s++) {
       final sy = stringY(s, strumZone);
       if ((y0 - sy) * (y1 - sy) < 0 || (y1 == sy && y0 != sy)) {
-        _pluck(s, volume: .42);
+        if (muteStrum) {
+          // 손바닥으로 줄을 막고 긁는 '착' 소리 (한 번만)
+          if (s == (down ? 0 : 5)) {
+            Sound.i.pluck(-1, volume: .5);
+            for (var k = 0; k < 6; k++) {
+              _vibe[k] = .3;
+            }
+            _tech('mute');
+          }
+        } else {
+          _pluck(s, volume: .42);
+          if (palmMute && s == (down ? 0 : 5)) _tech('palm');
+        }
         if (s == (down ? 0 : 5)) _strummed(down);
       }
     }
@@ -166,12 +216,98 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
 
   void _up(PointerEvent e) {
     final y0 = _lastY.remove(e.pointer);
-    final fr = _fretting.remove(e.pointer);
-    if (fr != null) return;
+    if (_press.containsKey(e.pointer)) {
+      _fretUp(e.pointer);
+      return;
+    }
+    _fretting.remove(e.pointer);
     // 쓸지 않고 톡 누르면 가장 가까운 줄 하나
     if (y0 != null && (e.localPosition.dy - y0).abs() < 4 && strumZone.contains(e.localPosition)) {
       _pluck(_stringAt(e.localPosition.dy, strumZone));
     }
+  }
+
+  /// 지판을 짚는다. 울리고 있던 줄이면 해머링, 아니면 두드려서 소리를 내는 태핑.
+  void _fretDown(int pointer, Offset p) {
+    final s = _stringAt(p.dy, neck);
+    final f = _fretAt(p.dx);
+    // 하모닉스: 5·7 프렛 쇠 위를 살짝
+    if (harmonics) {
+      for (final (hf, add) in const [(5, 24), (7, 19)]) {
+        if ((p.dx - fretX(hf)).abs() < 9) {
+          _sound(s, openStrings[s] + add - 12, volume: .4, harmonic: true);
+          _tech('harmonic');
+          _fretting[pointer] = (s, hf);
+          _press[pointer] = _Press(s, hf, p, 0);
+          return;
+        }
+      }
+    }
+    final ringing = t - _lastPluckAt[s] < 1.4;
+    var lower = -1;
+    for (final q in _press.values) {
+      if (q.s == s) lower = max(lower, q.fret);
+    }
+    _fretting[pointer] = (s, f);
+    _press[pointer] = _Press(s, f, p, f);
+    if (ringing && f > lower && f > 0) {
+      _sound(s, openStrings[s] + f, volume: .34);
+      _legato('hammer');
+    } else {
+      _sound(s, openStrings[s] + f, volume: .45);
+      _tech('tap');
+    }
+    _riffNote(s, f);
+  }
+
+  /// 짚은 채로 움직이면: 줄을 따라가면 슬라이드, 위아래로 밀면 밴딩, 떨면 비브라토.
+  void _fretMove(int pointer, Offset p) {
+    final q = _press[pointer]!;
+    final f = _fretAt(p.dx).clamp(max(0, q.startFret - 4), frets).toInt();
+    final dy = (p.dy - q.at.dy).abs();
+    final bend = (dy / 11).clamp(0.0, gtr.bendRange.toDouble());
+    if (f != q.fret) {
+      q.fret = f;
+      _fretting[pointer] = (q.s, f);
+      _tech('slide');
+    }
+    // 떨림 세기: 위아래 방향이 자주 바뀌면 비브라토
+    final dir = (p.dy - q.lastY).sign;
+    if (dir != 0 && dir != q.lastDir) {
+      q.turns.add(t);
+      q.lastDir = dir;
+      q.turns.removeWhere((x) => t - x > .6);
+      if (q.turns.length >= 4 && dy < 10) _tech('vibrato');
+    }
+    q.lastY = p.dy;
+    if (bend > .6 && q.turns.length < 4) _tech('bend');
+    Sound.i.bend(_ringing[q.s], (f - q.startFret) + bend);
+    _vibe[q.s] = max(_vibe[q.s], .6);
+  }
+
+  /// 손가락을 떼면: 같은 줄 더 낮은 자리를 짚고 있으면 풀링오프.
+  void _fretUp(int pointer) {
+    final q = _press.remove(pointer)!;
+    _fretting.remove(pointer);
+    var lower = -1;
+    for (final o in _press.values) {
+      if (o.s == q.s) lower = max(lower, o.fret);
+    }
+    if (lower >= 0 && lower < q.fret && t - _lastPluckAt[q.s] < 1.4) {
+      _sound(q.s, openStrings[q.s] + lower, volume: .32);
+      _legato('pull');
+      _riffNote(q.s, lower);
+    } else {
+      Sound.i.bend(_ringing[q.s], 0);
+    }
+  }
+
+  /// 줄을 튕기지 않고 손가락만으로 낸 음 (해머링·풀링오프). 빠르게 이어지면 트릴.
+  void _legato(String id) {
+    _tech(id);
+    _legatoAt.add(t);
+    _legatoAt.removeWhere((x) => t - x > 1.2);
+    if (_legatoAt.length >= 4) _tech('trill');
   }
 
   int _stringAt(double y, Rect area) {
@@ -224,7 +360,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     final sg = song!;
     final total = sg.beats * 2;
     final got = _beatScore.values.fold(0, (a, b) => a + b);
-    final pct = (got * 100 / total).round();
+    final pct = min(100, (got * 100 / total).round() + gtr.songBonus);
     final gain = max(1, (got / 4).round());
     xpGain += gain;
     Sound.i.play(pct >= 60 ? 'ok' : 'page', volume: .5);
@@ -259,10 +395,11 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
 
   void _close() {
     final sec = DateTime.now().difference(_start).inSeconds;
+    xpGain = (xpGain * gtr.xpMul).round();
     final summary = xpGain >= 3
         ? '손끝이 조금 아프지만 기분 좋아요. 기타 실력 +$xpGain'
         : (strums > 0 ? '창밖 빗소리에 맞춰 코드를 짚었어요. 기타 실력 +$xpGain' : '기타를 쓰다듬기만 하고 내려놓았어요.');
-    widget.onClose(sec, xpGain, summary);
+    widget.onClose(sec, xpGain, summary, used);
   }
 
   // ───── 화면 ─────
@@ -323,7 +460,51 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
         Positioned(
           right: 12,
           top: 128,
-          child: Text('기타 실력 Lv.$lv', style: px(10, color: Pal.yellow)),
+          child: Text('${gtr.fullName} · 실력 Lv.$lv', style: px(10, color: Pal.yellow)),
+        ),
+        if (flash != null && flashFor > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 300,
+            child: IgnorePointer(
+              child: Center(
+                child: Text(
+                  '$flash!',
+                  style: px(18, bold: true, color: Pal.yellow.withValues(alpha: flashFor.clamp(0.0, 1.0))),
+                ),
+              ),
+            ),
+          ),
+        // 주법 켜고 끄기
+        Positioned(
+          left: 10,
+          top: 128,
+          child: Row(
+            children: [
+              if (mode == GuitarMode.riff)
+                _toggle('하모닉스', harmonics, () => setState(() => harmonics = !harmonics))
+              else ...[
+                _toggle(
+                  '팜뮤트',
+                  palmMute,
+                  () => setState(() {
+                    palmMute = !palmMute;
+                    if (palmMute) muteStrum = false;
+                  }),
+                ),
+                const SizedBox(width: 4),
+                _toggle(
+                  '뮤트',
+                  muteStrum,
+                  () => setState(() {
+                    muteStrum = !muteStrum;
+                    if (muteStrum) palmMute = false;
+                  }),
+                ),
+              ],
+            ],
+          ),
         ),
         // 아래: 코드 / 곡 / 리프 고르기
         Positioned(left: 8, right: 8, top: 512, child: _bottom(lv)),
@@ -331,10 +512,22 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     );
   }
 
+  Widget _toggle(String label, bool on, VoidCallback tap) => GestureDetector(
+    onTap: tap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: on ? Pal.green : const Color(0x00000000),
+        border: Border.all(color: on ? Pal.green : Pal.ideDim),
+      ),
+      child: Text(label, style: px(9, color: on ? Pal.ink : Pal.ideDim)),
+    ),
+  );
+
   String _hint() => switch (mode) {
     GuitarMode.free => '아래 코드를 고르고, 줄을 손가락으로 쓸어내려요. 톡 누르면 한 줄만 울려요.',
     GuitarMode.song => '곡을 고르면 메트로놈에 맞춰 박마다 한 번씩 쓸어내려요.',
-    GuitarMode.riff => '지판을 누르면 그 음이 나요. 노란 칸을 차례로 짚어 보세요.',
+    GuitarMode.riff => '지판을 누르면 그 음이 나요. 짚은 채 위아래로 밀면 밴딩, 옆으로 끌면 슬라이드.',
   };
 
   Widget _bottom(int lv) {
@@ -441,6 +634,18 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
   }
 }
 
+/// 지판을 짚은 손가락 하나.
+class _Press {
+  _Press(this.s, this.fret, this.at, this.startFret) : lastY = at.dy;
+  final int s;
+  int fret;
+  final Offset at;
+  final int startFret;
+  double lastY;
+  double lastDir = 0;
+  final List<double> turns = [];
+}
+
 class _GuitarPainter extends CustomPainter {
   _GuitarPainter(this.v);
   final GuitarViewState v;
@@ -478,7 +683,7 @@ class _GuitarPainter extends CustomPainter {
       _text(c, '$f', Offset((x + GuitarViewState.fretX(f - 1)) / 2, neck.top - 10), const Color(0xff7b86a3));
     }
     // 울림통 (소리 구멍)
-    c.drawRect(zone, _p(const Color(0xffc48a4a)));
+    c.drawRect(zone, _p(Color(v.gtr.body)));
     c.drawCircle(zone.center + const Offset(40, 0), 64, _p(const Color(0xff2a1a12)));
     c.drawCircle(
       zone.center + const Offset(40, 0),
