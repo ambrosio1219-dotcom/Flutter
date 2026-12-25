@@ -1,0 +1,340 @@
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/widgets.dart';
+
+import '../model/progress.dart';
+import 'assets.dart';
+import 'town.dart';
+
+/// 비 오는 동네를 그린다. 방과 같은 비스듬한 픽셀 그림체.
+class TownPainter extends CustomPainter {
+  TownPainter({
+    required this.art,
+    required this.walk,
+    required this.minute,
+    required this.openNow,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final GameArt art;
+  final TownWalk walk;
+  final double Function() minute;
+
+  /// 건물 id → 지금 들어갈 수 있는지 (간판 불).
+  final bool Function(String id) openNow;
+
+  static Paint _p(Color c) => Paint()
+    ..color = c
+    ..isAntiAlias = false;
+
+  void _poly(Canvas c, List<Offset> pts, Color col) {
+    final path = Path()..moveTo(pts[0].dx.roundToDouble(), pts[0].dy.roundToDouble());
+    for (final q in pts.skip(1)) {
+      path.lineTo(q.dx.roundToDouble(), q.dy.roundToDouble());
+    }
+    c.drawPath(path..close(), _p(col));
+  }
+
+  void _line(Canvas c, Offset a, Offset b, Color col) => c.drawLine(
+    Offset(a.dx.roundToDouble() + .5, a.dy.roundToDouble() + .5),
+    Offset(b.dx.roundToDouble() + .5, b.dy.roundToDouble() + .5),
+    _p(col)..strokeWidth = 1,
+  );
+
+  static Color _shade(Color c, double k) => Color.fromARGB(
+    255,
+    (c.r * 255 * k).clamp(0, 255).round(),
+    (c.g * 255 * k).clamp(0, 255).round(),
+    (c.b * 255 * k).clamp(0, 255).round(),
+  );
+
+  void _box(Canvas c, double x0, double y0, double x1, double y1, double z0, double z1, Color col, {Color? top}) {
+    final p = Town.p;
+    _poly(c, [p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)], col);
+    _poly(c, [p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], _shade(col, .78));
+    _poly(c, [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], top ?? _shade(col, 1.12));
+    final o = const Color(0x8c2a2233);
+    _line(c, p(x0, y0, z1), p(x1, y0, z1), o);
+    _line(c, p(x0, y0, z1), p(x0, y1, z1), o);
+    _line(c, p(x0, y1, z1), p(x0, y1, z0), o);
+    _line(c, p(x1, y0, z1), p(x1, y0, z0), o);
+    _line(c, p(x0, y1, z0), p(x1, y1, z0), o);
+    _line(c, p(x1, y1, z0), p(x1, y0, z0), o);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 360;
+    final v = walk.visible;
+    canvas.save();
+    canvas.scale(s);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 360, 720), _p(const Color(0xff1c1826)));
+    canvas.scale(TownWalk.zoom);
+    canvas.translate(-v.left, -v.top);
+    final m = minute();
+    final light = DayClock.daylight(m.round());
+    final dark = 1 - light;
+    _ground(canvas, dark);
+    final draws = <(double, void Function())>[];
+    // 사람이 건물 뒤에 가려지면 그 건물을 반쯤 비치게 그린다.
+    final pd = _depthOf(walk.player);
+    final spots = {for (final sp in townSpots()) sp.id: sp};
+    for (final b in buildings) {
+      final hides = b.depth > pd && (spots[b.id]?.shape.contains(walk.player + const Offset(0, -14)) ?? false);
+      draws.add((
+        b.depth,
+        () {
+          if (hides) {
+            canvas.saveLayer(null, Paint()..color = const Color(0x70000000));
+            _building(canvas, b, dark);
+            canvas.restore();
+          } else {
+            _building(canvas, b, dark);
+          }
+        },
+      ));
+    }
+    for (final (x, y) in trees) {
+      draws.add((x + y + 1.0, () => _tree(canvas, x, y)));
+    }
+    for (final (x, y) in lamps) {
+      draws.add((x + y + 1.0, () => _lamp(canvas, x, y, dark)));
+    }
+    draws.add((parkBench.$1 + parkBench.$2 + 1.0, () => _bench(canvas)));
+    for (final pb in walk.passers) {
+      final pos = pb.pos;
+      final a = (pos.dx - Town.ox) / Town.hw, b = (pos.dy - Town.oy) / Town.hh;
+      draws.add(((a + b) / 2 + (b - a) / 2, () => _passer(canvas, pb)));
+    }
+    final pa = (walk.player.dx - Town.ox) / Town.hw, pb = (walk.player.dy - Town.oy) / Town.hh;
+    draws.add(((pa + pb) / 2 + (pb - pa) / 2, () => _player(canvas)));
+    draws.sort((x, y) => x.$1.compareTo(y.$1));
+    for (final d in draws) {
+      d.$2();
+    }
+    // 밤이 되면 어둡게, 그 위에 가로등·창문 빛
+    canvas.drawRect(v.inflate(40), Paint()..color = const Color(0xff141836).withValues(alpha: .5 * dark + .08));
+    for (final (x, y) in lamps) {
+      _glow(canvas, Town.p(x + .5, y + .5, 52), 46, const Color(0xffffc46b), .45 * dark + .03);
+    }
+    for (final b in buildings) {
+      if (b.place != null && openNow(b.id)) {
+        final (dx, dy) = b.door;
+        _glow(canvas, Town.center(dx, dy) + const Offset(0, -22), 34, const Color(0xfffff0b0), .35 * dark + .05);
+      }
+    }
+    _rain(canvas, v);
+    canvas.restore();
+  }
+
+  static double _depthOf(Offset at) {
+    final a = (at.dx - Town.ox) / Town.hw, b = (at.dy - Town.oy) / Town.hh;
+    return (a + b) / 2 + (b - a) / 2;
+  }
+
+  void _glow(Canvas c, Offset at, double r, Color col, double k) {
+    if (k <= .01) return;
+    c.drawCircle(
+      at,
+      r,
+      Paint()
+        ..shader = ui.Gradient.radial(at, r, [col.withValues(alpha: k), col.withValues(alpha: 0)])
+        ..blendMode = BlendMode.plus,
+    );
+  }
+
+  void _ground(Canvas c, double dark) {
+    // 동네 받침
+    final p = Town.p;
+    const cw = Town.cols * 1.0, rw = Town.rows * 1.0;
+    _poly(c, [p(0, rw), p(cw, rw), p(cw, rw, -12), p(0, rw, -12)], const Color(0xff2e2538));
+    _poly(c, [p(cw, 0), p(cw, rw), p(cw, rw, -12), p(cw, 0, -12)], const Color(0xff241d2c));
+    for (var y = 0; y < Town.rows; y++) {
+      for (var x = 0; x < Town.cols; x++) {
+        final g = Town.ground(x, y);
+        final col = switch (g) {
+          'road' => (x + y).isEven ? const Color(0xff4a4a56) : const Color(0xff474753),
+          'grass' => (x * 3 + y).isEven ? const Color(0xff4f7a52) : const Color(0xff4a744d),
+          _ => (x + y).isEven ? const Color(0xff8a8490) : const Color(0xff84808c),
+        };
+        _poly(c, [p(x * 1.0, y * 1.0), p(x + 1.0, y * 1.0), p(x + 1.0, y + 1.0), p(x * 1.0, y + 1.0)], col);
+        if (g == 'walk') {
+          _line(c, p(x * 1.0, y * 1.0), p(x + 1.0, y * 1.0), const Color(0xff76717e));
+          _line(c, p(x * 1.0, y * 1.0), p(x * 1.0, y + 1.0), const Color(0xff76717e));
+        }
+      }
+    }
+    // 차선 (점선)
+    for (var k = 0.0; k < cw; k += .6) {
+      if (k > 5.6 && k < 8.2) continue;
+      _line(c, p(k, 7), p(k + .3, 7), const Color(0xffd8cfa0));
+      _line(c, p(7, k), p(7, k + .3), const Color(0xffd8cfa0));
+    }
+    // 횡단보도
+    for (var k = 0; k < 4; k++) {
+      final y0 = 6.08 + k * .5;
+      _poly(c, [p(5.1, y0), p(5.9, y0), p(5.9, y0 + .22), p(5.1, y0 + .22)], const Color(0xffcfcad6));
+      final x0 = 6.08 + k * .5;
+      _poly(c, [p(x0, 8.1), p(x0 + .22, 8.1), p(x0 + .22, 8.9), p(x0, 8.9)], const Color(0xffcfcad6));
+    }
+    // 물웅덩이 (하늘이 비친다)
+    for (final (x, y) in const [(6.3, 2.4), (2.6, 6.4), (10.5, 7.2), (7.2, 10.6), (3.2, 5.3)]) {
+      final shimmer = (sin(walk.t * 2 + x) + 1) * .5;
+      _poly(c, [
+        p(x, y),
+        p(x + .5, y),
+        p(x + .5, y + .3),
+        p(x, y + .3),
+      ], Color.lerp(const Color(0xff5a6480), const Color(0xff6a7898), shimmer)!);
+    }
+  }
+
+  void _building(Canvas c, Building b, double dark) {
+    final x0 = b.gx.toDouble(), y0 = b.gy.toDouble(), x1 = x0 + b.w, y1 = y0 + b.d;
+    _box(c, x0, y0, x1, y1, 0, b.h, b.wall, top: b.roof);
+    final p = Town.p;
+    // 창문 (두 앞면에 줄지어)
+    final rnd = Random(b.id.hashCode);
+    for (var z = 24.0; z < b.h - 14; z += 22) {
+      for (var gx = x0 + .25; gx < x1 - .2; gx += .55) {
+        final lit = dark > .3 && rnd.nextDouble() < .55;
+        final col = lit ? const Color(0xfff2d58a) : const Color(0xff3a4560);
+        _poly(c, [p(gx, y1, z), p(gx + .3, y1, z), p(gx + .3, y1, z + 12), p(gx, y1, z + 12)], col);
+      }
+      for (var gy = y0 + .25; gy < y1 - .2; gy += .55) {
+        final lit = dark > .3 && rnd.nextDouble() < .45;
+        final col = lit ? const Color(0xffd8bb72) : const Color(0xff2f3850);
+        _poly(c, [p(x1, gy, z), p(x1, gy + .3, z), p(x1, gy + .3, z + 12), p(x1, gy, z + 12)], col);
+      }
+    }
+    // 문과 간판
+    final (dx, dy) = b.door;
+    final open = b.place == null || openNow(b.id);
+    if (b.front == 'y') {
+      final cx = dx + .5;
+      _poly(c, [p(cx - .3, y1, 0), p(cx + .3, y1, 0), p(cx + .3, y1, 22), p(cx - .3, y1, 22)], const Color(0xff3a2e28));
+      _poly(c, [
+        p(cx - .25, y1, 0),
+        p(cx + .25, y1, 0),
+        p(cx + .25, y1, 19),
+        p(cx - .25, y1, 19),
+      ], open ? const Color(0xff8a6a4a) : const Color(0xff5a4a3a));
+      _sign(c, p(cx, y1, 30), b, open);
+    } else {
+      final cy = dy + .5;
+      _poly(c, [p(x1, cy - .3, 0), p(x1, cy + .3, 0), p(x1, cy + .3, 22), p(x1, cy - .3, 22)], const Color(0xff3a2e28));
+      _poly(c, [
+        p(x1, cy - .25, 0),
+        p(x1, cy + .25, 0),
+        p(x1, cy + .25, 19),
+        p(x1, cy - .25, 19),
+      ], open ? const Color(0xff8a6a4a) : const Color(0xff5a4a3a));
+      _sign(c, p(x1, cy, 34), b, open);
+    }
+    // 차양 (카페·편의점)
+    if (b.id == 'cafe' || b.id == 'store') {
+      final col = b.id == 'cafe' ? const Color(0xffc98a5a) : const Color(0xff4a7aa8);
+      _poly(c, [p(x1, y0 + .1, 20), p(x1, y1 - .1, 20), p(x1 + .3, y1 - .1, 15), p(x1 + .3, y0 + .1, 15)], col);
+    }
+  }
+
+  void _sign(Canvas c, Offset at, Building b, bool open) {
+    final pb = ui.ParagraphBuilder(ui.ParagraphStyle(fontFamily: 'Galmuri', fontSize: 8, textAlign: TextAlign.center))
+      ..pushStyle(ui.TextStyle(color: open ? const Color(0xff2a2233) : const Color(0xff6a6070)))
+      ..addText(b.name);
+    final para = pb.build()..layout(const ui.ParagraphConstraints(width: 80));
+    final w = para.longestLine + 6;
+    final r = Rect.fromCenter(center: at, width: w, height: 12);
+    c.drawRect(r.inflate(1), _p(const Color(0xff2a2233)));
+    c.drawRect(r, _p(open ? const Color(0xfff6eedd) : const Color(0xffa8a0a8)));
+    c.drawParagraph(para, Offset(at.dx - 40, r.top + 1));
+  }
+
+  void _tree(Canvas c, int x, int y) {
+    final base = Town.center(x, y);
+    c.drawRect(Rect.fromLTWH(base.dx - 2, base.dy - 18, 4, 18), _p(const Color(0xff5a3a2a)));
+    for (final (dx, dy, r) in const [(-10, -30, 14), (6, -34, 14), (-2, -44, 13), (0, -26, 16)]) {
+      final at = base + Offset(dx.toDouble(), dy.toDouble());
+      c.drawRect(
+        Rect.fromCenter(center: at + const Offset(0, 1), width: r + 2.0, height: r + 0.0),
+        _p(const Color(0xff2a4a36)),
+      );
+      c.drawRect(Rect.fromCenter(center: at, width: r.toDouble(), height: r - 2.0), _p(const Color(0xff3f7050)));
+      c.drawRect(Rect.fromLTWH(at.dx - r / 4, at.dy - r / 4, 3, 3), _p(const Color(0xff5f9a68)));
+    }
+  }
+
+  void _lamp(Canvas c, int x, int y, double dark) {
+    final base = Town.center(x, y) + const Offset(10, -2);
+    c.drawRect(Rect.fromLTWH(base.dx - 1, base.dy - 50, 2, 50), _p(const Color(0xff2a2a34)));
+    c.drawRect(
+      Rect.fromLTWH(base.dx - 5, base.dy - 54, 10, 4),
+      _p(dark > .2 ? const Color(0xfffff0b0) : const Color(0xffcfc7b0)),
+    );
+  }
+
+  void _bench(Canvas c) {
+    final (x, y) = parkBench;
+    _box(c, x + .15, y + .3, x + .85, y + .7, 6, 9, const Color(0xff9a6a4a));
+    _box(c, x + .15, y + .2, x + .85, y + .3, 9, 20, const Color(0xff9a6a4a));
+  }
+
+  void _passer(Canvas c, Passerby pb) {
+    final pos = pb.pos;
+    final bob = (sin(walk.t * 8 + pb.t) > 0) ? 1.0 : 0.0;
+    // 몸
+    c.drawRect(Rect.fromLTWH(pos.dx - 3, pos.dy - 16 + bob, 6, 12), _p(const Color(0xff3a3a4a)));
+    c.drawRect(Rect.fromLTWH(pos.dx - 3, pos.dy - 4, 2, 4), _p(const Color(0xff2a2a34)));
+    c.drawRect(Rect.fromLTWH(pos.dx + 1, pos.dy - 4, 2, 4), _p(const Color(0xff2a2a34)));
+    // 우산
+    c.drawRect(Rect.fromLTWH(pos.dx - 9, pos.dy - 24 + bob, 18, 4), _p(pb.color));
+    c.drawRect(Rect.fromLTWH(pos.dx - 6, pos.dy - 26 + bob, 12, 2), _p(pb.color));
+    c.drawRect(Rect.fromLTWH(pos.dx, pos.dy - 20 + bob, 1, 6), _p(const Color(0xff2a2a34)));
+  }
+
+  void _player(Canvas c) {
+    final f = walk.frame();
+    final mine = art.playerFrames[f.$1];
+    final src = mine ?? art.frames[f.$1];
+    if (src == null) return;
+    final sheet = mine != null ? art.playerSheet! : art.sheet;
+    final feet = walk.player + Offset(0, walk.walking && walk.walkPhase.floor().isOdd ? -1 : 0);
+    c.drawRect(Rect.fromLTWH(feet.dx - 9, feet.dy - 2, 18, 3), Paint()..color = const Color(0x33201010));
+    final dst = Rect.fromLTWH(
+      (feet.dx - src.width / 2).roundToDouble(),
+      (feet.dy - src.height).roundToDouble(),
+      src.width,
+      src.height,
+    );
+    final paint = Paint()
+      ..filterQuality = FilterQuality.none
+      ..isAntiAlias = false;
+    if (f.$2) {
+      c.save();
+      c.translate(dst.center.dx * 2, 0);
+      c.scale(-1, 1);
+      c.drawImageRect(sheet, src, dst, paint);
+      c.restore();
+    } else {
+      c.drawImageRect(sheet, src, dst, paint);
+    }
+    // 우산 (밖에서는 늘 비가 온다)
+    final top = dst.top - 6;
+    c.drawRect(Rect.fromLTWH(feet.dx - 13, top, 26, 4), _p(const Color(0xff7fb5c8)));
+    c.drawRect(Rect.fromLTWH(feet.dx - 9, top - 2, 18, 2), _p(const Color(0xff7fb5c8)));
+    c.drawRect(Rect.fromLTWH(feet.dx + 6, top + 4, 1, 14), _p(const Color(0xff2a2a34)));
+  }
+
+  void _rain(Canvas c, Rect v) {
+    final paint = _p(const Color(0x66c8d4ff));
+    for (var i = 0; i < 160; i++) {
+      final x = v.left + (i * 37.3) % v.width;
+      final y = v.top + ((i * 91.7) + walk.t * (220 + (i % 5) * 20)) % (v.height + 20) - 10;
+      c.drawRect(Rect.fromLTWH((x - (y - v.top) * .12).roundToDouble(), y.roundToDouble(), 1, 4), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant TownPainter oldDelegate) => true;
+}

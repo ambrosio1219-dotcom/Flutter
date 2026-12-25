@@ -716,6 +716,54 @@ final places = <Place>[
       return ('회사 커피는 공짜예요. 이게 직장인의 맛. 컨디션 +8', const []);
     }),
   ]),
+  // 보완 5: 동네에 생긴 곳
+  Place('store', '편의점', '24시간 불이 켜진 동네 편의점. 비 오는 밤에도 따뜻해요.', 0, 30 * 60, [
+    PlaceAction('groceries', '장보기 (5끼)', 10, '15코인 · 냉장고 음식 +5', (p, r) {
+      if (p.money < 15) return ('장보기는 15코인이에요. 지갑이 가벼워요.', const []);
+      p.money -= 15;
+      p.food += 5;
+      p.log('store', 'groceries');
+      return ('장바구니 가득. 냉장고 음식 +5 (지금 ${p.food}끼)', const []);
+    }),
+    PlaceAction('kimbap', '삼각김밥 먹기', 10, '4코인 · 배부름 +25', (p, r) {
+      if (p.money < 4) return ('삼각김밥 살 돈도 없어요...', const []);
+      p.money -= 4;
+      p.hunger = min(100, p.hunger + 25);
+      p.log('store', 'kimbap');
+      return ('참치마요 삼각김밥. 포장 뜯는 데 성공했어요. 배부름 +25', const []);
+    }),
+    PlaceAction('medicine', '감기약 사기', 5, '8코인 · 집 욕실에서 먹어요', (p, r) {
+      if (p.money < 8) return ('감기약은 8코인이에요.', const []);
+      p.money -= 8;
+      p.medicine++;
+      p.log('store', 'medicine');
+      return ('감기약을 샀어요. 아플 때 욕실에서 먹어요.', const []);
+    }),
+    PlaceAction('drink', '따뜻한 캔커피', 5, '3코인 · 컨디션 +4', (p, r) {
+      if (p.money < 3) return ('캔커피 하나 살 돈이 없어요.', const []);
+      p.money -= 3;
+      p.changeCondition(4);
+      return ('손이 따뜻해졌어요. 컨디션 +4', const []);
+    }),
+  ]),
+  Place('park', '공원', '비에 젖은 벤치와 나무들. 걸으면 머리가 맑아져요.', 6 * 60, 24 * 60, [
+    PlaceAction('sit', '벤치에서 빗소리 듣기', 30, '멘탈 +6 · 영감 +1', (p, r) {
+      p.changeMental(6);
+      p.gainInspire();
+      p.log('park', 'sit');
+      return ('우산 위로 떨어지는 빗소리. 마음이 차분해졌어요. 멘탈 +6, 영감 +1', const []);
+    }),
+    PlaceAction('walk', '공원 한 바퀴 걷기', 40, '컨디션 +8 · 멘탈 +4', (p, r) {
+      p.changeCondition(8);
+      p.changeMental(4);
+      p.log('walk');
+      if (r.nextInt(3) == 0) {
+        p.earn(3);
+        return ('젖은 흙냄새 속을 걸었어요. 편의점 쿠폰을 주웠어요. +3코인', const []);
+      }
+      return ('젖은 흙냄새. 머리가 가벼워졌어요. 컨디션 +8, 멘탈 +4', const []);
+    }),
+  ]),
 ];
 
 Place placeById(String id) => places.firstWhere((x) => x.id == id, orElse: () => places.first);

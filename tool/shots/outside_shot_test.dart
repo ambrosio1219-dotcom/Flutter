@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
 import 'package:dev_life/game/iso.dart';
+import 'package:dev_life/game/town.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/game/people.dart';
 import 'package:dev_life/model/progress.dart';
@@ -88,7 +89,7 @@ void main() {
       await room(Iso.center(1, 6));
       await wait(3);
       await room(hotspotById('door')!.tap.center);
-      for (var i = 0; i < 150 && find.textContaining('가기 ·').evaluate().isEmpty; i++) {
+      for (var i = 0; i < 150 && find.textContaining('밖으로 나가기').evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       await wait(.5);
@@ -103,20 +104,33 @@ void main() {
       }
     }
 
-    Future<void> goTo(String placeName) async {
+    /// 동네에서 건물까지 걸어간다 (건물을 누른 것처럼).
+    Future<void> walkToSpot(String id) async {
+      final spot = townSpots().firstWhere((x) => x.id == id);
+      state.town!.walkTo(spot.stand, spot: id);
+      for (var i = 0; i < 300 && state.town != null && state.town!.walking; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await wait(1.2);
+    }
+
+    Future<void> goTo(String id) async {
       state.clock = 10 * 60.0;
-      await toDoor();
-      await tester.tap(find.textContaining('$placeName 가기'));
-      await wait(2.5);
+      await walkToSpot(id);
     }
 
     await tester.tap(find.text('이어하기'));
     await wait(1);
-    // 현관 메뉴
+    // 현관 메뉴에서 동네로
     await toDoor();
     await shoot(tester, key, 'out_door_menu');
-    await tester.tap(find.textContaining('학교 실습실 가기'));
-    await wait(2.5);
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(3);
+    await shoot(tester, key, 'out_town');
+    state.clock = 21 * 60.0;
+    await wait(.5);
+    await shoot(tester, key, 'out_town_night');
+    await goTo('school');
     await shoot(tester, key, 'out_school');
     for (var i = 0; i < 4; i++) {
       await tester.tap(find.text('▶ 동기 만나기'));
@@ -124,25 +138,37 @@ void main() {
     }
     expect(metPeers(p), hasLength(4));
     await shoot(tester, key, 'out_school_met');
-    await tester.tap(find.textContaining('집으로 돌아가기'));
-    await wait(1.5);
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(1);
     // 카페 (민지 선배가 오는 날)
-    await goTo('빗소리 카페');
+    await goTo('cafe');
     await tester.tap(find.text('▶ 민지 선배와 커피'));
     await wait(.5);
     await shoot(tester, key, 'out_cafe');
-    await tester.tap(find.textContaining('집으로 돌아가기'));
-    await wait(1.5);
-    await shoot(tester, key, 'out_story_minji');
-    await dismiss();
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(1);
+    // 편의점
+    await goTo('store');
+    await shoot(tester, key, 'out_store');
+    await tester.tap(find.textContaining('장보기'));
+    await wait(.5);
+    expect(p.food, greaterThan(3));
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(1);
     // 회사 (선배 추천으로 열림)
     p.flags.add('referral');
-    await goTo('선배네 회사');
+    await goTo('office');
     await tester.tap(find.text('▶ 인턴 근무'));
     await wait(.5);
     await shoot(tester, key, 'out_office');
-    await tester.tap(find.textContaining('집으로 돌아가기'));
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(1);
+    // 집으로 걸어 들어오면 이야기가 열린다
+    await walkToSpot('home');
     await wait(1.5);
+    expect(state.town, isNull);
+    await shoot(tester, key, 'out_story_minji');
+    await dismiss();
     // 모니터: 친구, 팀플
     state.clock = 13 * 60.0;
     await room(Iso.center(2, 4));

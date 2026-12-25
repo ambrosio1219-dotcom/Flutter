@@ -31,6 +31,8 @@ import 'iso.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
 import 'survival.dart';
+import 'town.dart';
+import 'town_painter.dart';
 import 'world.dart';
 
 enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place }
@@ -101,6 +103,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 몸 상태(배고픔·위생·피로)를 마지막으로 계산한 시각.
   double _needAt = 0;
+
+  /// 집 밖 동네에 나와 있으면 걷는 상태. null 이면 방 안.
+  TownWalk? town;
   double _complainIn = 20;
 
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
@@ -210,6 +215,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.gear = p.owned;
     world.roomLevel = p.roomLevel;
     world.update(dt);
+    final tw = town;
+    if (tw != null) {
+      tw.update(dt);
+      final spot = tw.arrivedAt;
+      if (spot != null && panel == Panel.none && act == null) {
+        tw.arrivedAt = null;
+        _arriveTown(spot);
+      }
+    }
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
         clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
@@ -453,6 +467,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 화면에서 누른 곳 (360 x 720 가상 좌표).
   void _tapScreen(Offset screen) {
+    final tw = town;
+    if (tw != null) {
+      if (!started || panel != Panel.none || act != null) return;
+      final at = tw.toTown(screen);
+      final spot = townSpotAt(at);
+      Sound.i.play('tap', volume: .3);
+      if (spot != null) {
+        tw.walkTo(spot.stand, spot: spot.id);
+      } else {
+        tw.walkTo(at);
+      }
+      return;
+    }
     if (world.inPov || world.povAlpha > 0) {
       // 눈높이 장면에서는 창 낙서 말고는 아래 카드와 돌아가기 버튼으로만 움직인다.
       if (world.doodling) _doodle(screen, newStroke: true);
@@ -575,11 +602,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       case 'window':
         return [_MenuItem('비 구경하기 · 10분', _watchRain), _MenuItem('김 서린 유리에 낙서하기', _startDoodle)];
       case 'door':
-        return [
-          _MenuItem('산책 다녀오기 · 40분', _walkOut),
-          for (final pl in places)
-            if (placeUnlocked(p, pl.id)) _MenuItem('${pl.name} 가기 · ${placeHours(pl)}', () => _goOut(pl.id)),
-        ];
+        return [_MenuItem('밖으로 나가기 · 동네를 걸어요', _goTown)];
       case 'plant':
         return [_MenuItem('물 주기', _water)];
       case 'cat':
@@ -802,34 +825,6 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     ];
   }
 
-  void _walkOut() {
-    setState(() => menuFor = null);
-    Sound.i.play('door');
-    world.pose = Pose.out;
-    fadeTarget = 1;
-    act = TimedActivity(2.6, () {
-      fadeTarget = 0;
-      world.pose = Pose.idle;
-      world.player = _standOf('door');
-      world.facing = Facing.back;
-      Sound.i.play('door', volume: .5);
-      _spend(40);
-      _rest(15);
-      p.log('walk');
-      p.changeMental(8);
-      final r = world.rnd.nextInt(3);
-      if (r == 0) {
-        p.earn(3);
-        _say('우산 쓰고 한 바퀴. 편의점 쿠폰을 주웠어요. +3코인');
-      } else if (r == 1) {
-        _say('공원에서 민지 선배를 만났어요. "쉬는 것도 실력이야." 영감 +1');
-      } else {
-        _say('젖은 흙냄새. 머리가 가벼워졌어요. 컨디션 +15');
-      }
-      _save();
-    });
-  }
-
   void _water() {
     setState(() => menuFor = null);
     world.emit(
@@ -930,6 +925,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     petInspiredToday = 0;
     duckToday = false;
     fadeTarget = 0;
+    town = null;
     world.standUp();
     world.player = _standOf('bed');
     world.cam.focus = null;
@@ -1030,31 +1026,6 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   // ───────── 집 밖으로 ─────────
 
-  void _goOut(String id) {
-    setState(() => menuFor = null);
-    final pl = placeById(id);
-    final now = clock.floor();
-    if (!placeOpenAt(pl, now)) {
-      _say('${pl.name}은(는) ${placeHours(pl)}에 열어요. 지금은 갈 수 없어요.');
-      return;
-    }
-    Sound.i.play('door');
-    world.pose = Pose.out;
-    fadeTarget = 1;
-    act = TimedActivity(1.6, () {
-      _spend(travelMinutes);
-      p.log('go', pl.name);
-      fadeTarget = 0;
-      fade = 0;
-      setState(() {
-        place = id;
-        placeResult = pl.blurb;
-        panel = Panel.place;
-      });
-      _save();
-    });
-  }
-
   void _doPlace(PlaceAction a) {
     final pl = placeById(place!);
     final now = clock.floor();
@@ -1086,6 +1057,83 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
     _checkAch();
     _save();
+  }
+
+  /// 장소에서 나와 동네로 (문 앞에 선다).
+  void _leavePlace() {
+    if (town == null) {
+      _goHome();
+      return;
+    }
+    Sound.i.play('door', volume: .5);
+    setState(() {
+      place = null;
+      placeResult = null;
+      panel = Panel.none;
+    });
+    _save();
+  }
+
+  /// 현관을 나서 동네로.
+  void _goTown() {
+    setState(() => menuFor = null);
+    Sound.i.play('door');
+    world.pose = Pose.out;
+    world.cam.focus = null;
+    world.exitPov();
+    fadeTarget = 1;
+    act = TimedActivity(1.2, () {
+      fadeTarget = 0;
+      p.log('go', '동네');
+      setState(() => town = TownWalk(start: buildings.first.door));
+      final tw = town!;
+      tw.facing = Facing.front;
+      tw.walkTo(Town.center(2, 5));
+      _say(clock >= 21 * 60 ? '밤 공기가 차가워요. 우산을 꼭 쥐었어요.' : '우산을 펴고 나왔어요. 어디로 갈까?');
+    });
+  }
+
+  /// 동네에서 건물 문 앞에 닿았다.
+  void _arriveTown(String id) {
+    if (id == 'home') {
+      _enterHome();
+      return;
+    }
+    final placeId = id == 'park' ? 'park' : buildings.firstWhere((b) => b.id == id).place!;
+    final pl = placeById(placeId);
+    if (!placeUnlocked(p, placeId)) {
+      _say('출입증이 없어요. 선배 추천이나 인턴이 되면 들어갈 수 있어요.');
+      return;
+    }
+    if (!placeOpenAt(pl, clock.floor())) {
+      _say('${pl.name}은(는) ${placeHours(pl)}에 열어요. 지금은 닫혀 있어요.');
+      return;
+    }
+    Sound.i.play('door', volume: .5);
+    p.log('go', pl.name);
+    setState(() {
+      place = placeId;
+      placeResult = pl.blurb;
+      panel = Panel.place;
+    });
+    _save();
+  }
+
+  /// 동네에서 집으로 들어온다.
+  void _enterHome() {
+    Sound.i.play('door', volume: .5);
+    fadeTarget = 1;
+    act = TimedActivity(1, () {
+      fadeTarget = 0;
+      setState(() => town = null);
+      world.pose = Pose.idle;
+      world.player = _standOf('door');
+      world.facing = Facing.front;
+      world.cam.snap();
+      _say('다녀왔습니다. 고양이가 마중 나왔어요.');
+      _save();
+      _pumpEvents();
+    });
   }
 
   void _goHome() {
@@ -1122,6 +1170,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (img != null)
             Positioned.fill(
               child: RawImage(image: img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
+            )
+          else
+            Positioned.fill(
+              child: ColoredBox(color: pl.id == 'store' ? const Color(0xff3e5a7a) : const Color(0xff3e5a46)),
             ),
           Positioned(
             left: 10,
@@ -1190,7 +1242,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                       ),
                     ),
                   const SizedBox(height: 4),
-                  PixelButton(label: '집으로 돌아가기 · $travelMinutes분', expand: true, fill: Pal.paperDark, onTap: _goHome),
+                  PixelButton(
+                    label: town != null ? '밖으로 나가기' : '집으로 돌아가기 · $travelMinutes분',
+                    expand: true,
+                    fill: Pal.paperDark,
+                    onTap: _leavePlace,
+                  ),
                 ],
               ),
             ),
@@ -1679,6 +1736,13 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     ),
   );
 
+  /// 동네 건물에 지금 들어갈 수 있는지 (간판 불).
+  bool _buildingOpen(String id) {
+    final b = buildings.firstWhere((x) => x.id == id);
+    if (b.place == null) return true;
+    return placeUnlocked(p, b.place!) && placeOpenAt(placeById(b.place!), clock.floor());
+  }
+
   Widget _stage() {
     return ClipRect(
       child: Stack(
@@ -1700,7 +1764,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   : null,
               onPanEnd: world.decorating ? (_) => _dragEnd() : null,
               child: CustomPaint(
-                painter: ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
+                painter: town != null
+                    ? TownPainter(art: art!, walk: town!, minute: () => clock, openNow: _buildingOpen, repaint: frame)
+                    : ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
               ),
             ),
           ),
@@ -1714,7 +1780,13 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           ),
           // 화면 읽기 프로그램과 키보드로도 방을 쓸 수 있게 물건마다 버튼 이름을 붙인다.
-          if (started && panel == Panel.none && menuFor == null && !world.decorating && !world.doodling && !world.inPov)
+          if (started &&
+              town == null &&
+              panel == Panel.none &&
+              menuFor == null &&
+              !world.decorating &&
+              !world.doodling &&
+              !world.inPov)
             Positioned.fill(
               child: ValueListenableBuilder(
                 valueListenable: frame,
@@ -2116,10 +2188,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         }
         // 생각 말풍선은 누르는 걸 막지 않는다 (그 아래 물건도 누를 수 있게).
         final ignore = menu.isEmpty;
-        final anchor = world.cam.toScreen(
-          world.pose == Pose.sleep ? (furniturePoint(RoomLayout.plan, 'bed', 1, .5, 26) ?? world.player) : world.player,
-        );
-        final headroom = 66 * world.cam.zoom;
+        final anchor = town != null
+            ? town!.toScreen(town!.player)
+            : world.cam.toScreen(
+                world.pose == Pose.sleep
+                    ? (furniturePoint(RoomLayout.plan, 'bed', 1, .5, 26) ?? world.player)
+                    : world.player,
+              );
+        final headroom = 66 * (town != null ? TownWalk.zoom : world.cam.zoom);
         const w = 196.0;
         final left = (anchor.dx - w / 2).clamp(6.0, RoomLayout.width - w - 6);
         final bottom = RoomLayout.height - anchor.dy + headroom;
