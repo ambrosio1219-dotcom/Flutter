@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
+import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,7 +32,8 @@ void main() {
     expect(find.text('개발자 키우기'), findsNothing);
 
     // 책상까지 걸어가면 모니터 바탕화면이 열리고, 학습 나무 앱을 열 수 있다.
-    await tester.tapAt(const Offset(110, 200));
+    final gs = tester.state<GameScreenState>(find.byType(GameScreen));
+    await tester.tapAt(gs.world.cam.toScreen(hotspotById('desk')!.tap.center));
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'camera.dart';
+import 'iso.dart';
 import 'layout.dart';
 
 enum Pose { idle, walk, desk, guitar, sleep, look, coffee, pet, out }
@@ -21,7 +22,7 @@ class World {
   World({int seed = 7}) : rnd = Random(seed);
   final Random rnd;
 
-  Offset player = const Offset(190, 380);
+  Offset player = Iso.center(3, 5);
   List<Offset> path = [];
   Facing facing = Facing.front;
   Pose pose = Pose.idle;
@@ -35,7 +36,9 @@ class World {
   // 고양이
   bool catAwake = false;
   double catAwakeFor = 0;
-  final Offset cat = const Offset(182, 446);
+
+  /// 고양이는 방석 위에 있다. 방석을 옮기면 따라간다.
+  Offset get cat => furniturePoint(RoomLayout.plan, 'catbed', .5, .55) ?? const Offset(182, 446);
 
   /// 산 장비 (그림에 보이게).
   Set<String> gear = {};
@@ -110,7 +113,8 @@ class World {
   }
 
   /// 손가락이 지나간 자리를 이어 붙인다. [glass]는 지금 보이는 창유리 (방 또는 가까이 본 장면).
-  void doodleAt(Offset at, {Rect glass = RoomLayout.windowGlass, bool newStroke = false}) {
+  void doodleAt(Offset at, {Rect? glass, bool newStroke = false}) {
+    glass ??= RoomLayout.windowGlass;
     if (!doodling || !glass.deflate(2).contains(at)) return;
     final u = Offset((at.dx - glass.left) / glass.width, (at.dy - glass.top) / glass.height);
     if (newStroke || strokes.isEmpty) {
@@ -164,9 +168,13 @@ class World {
 
   /// 지금 하던 동작을 멈추고 서 있는다.
   void standUp() {
-    if (pose == Pose.desk) player = const Offset(112, 318);
-    if (pose == Pose.guitar) player = const Offset(208, 330);
-    if (pose == Pose.sleep) player = const Offset(154, 640);
+    final at = switch (pose) {
+      Pose.desk => hotspotById('desk')?.stand,
+      Pose.guitar => hotspotById('guitar')?.stand,
+      Pose.sleep => hotspotById('bed')?.stand,
+      _ => null,
+    };
+    if (at != null) player = at;
     pose = Pose.idle;
     facing = Facing.front;
     typing = 0;
@@ -242,6 +250,8 @@ class World {
     } else if (movedGlow > 0) {
       movedGlow -= dt;
     }
+    cam.follow = player;
+    cam.overview = decorating;
     cam.update(dt);
     // 눈높이 장면으로 들어가고 나오기
     if (povTarget != null) {
@@ -294,10 +304,10 @@ class World {
       emit('note', player + const Offset(10, -46), spread: 10);
     }
     if (pose == Pose.sleep && rnd.nextDouble() < dt * 0.9) {
-      emit('z', const Offset(62, 568));
+      emit('z', furniturePoint(RoomLayout.plan, 'bed', 1, .5, 30) ?? const Offset(62, 568));
     }
     if (pose == Pose.coffee && rnd.nextDouble() < dt * 6) {
-      emit('steam', const Offset(267, 196), spread: 8);
+      emit('steam', furniturePoint(RoomLayout.plan, 'coffee', .41, .45, 72) ?? const Offset(267, 196), spread: 8);
     }
     for (final p in particles) {
       p.age += dt;

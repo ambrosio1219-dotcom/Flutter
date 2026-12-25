@@ -77,6 +77,9 @@ class Progress {
   /// 산 소품과 놓인 자리 (발밑 가운데).
   final Map<String, Offset> decor = {};
 
+  /// 비스듬한 방의 가구 배치 (가구 id → [gx, gy, 돌림]). 없으면 처음 배치.
+  Object? furni;
+
   // ───── 보완 3: 상점·업적·모니터 앱 ─────
 
   /// 상점에서 산 것 중 방에 놓는 소품이 아닌 것 (장비, 고양이 용품, 리모델링).
@@ -265,6 +268,7 @@ class Progress {
     'intro': seenIntro,
     'side': sideProject,
     'inspire': inspire,
+    if (furni != null) 'furni': furni,
     'decor': {
       for (final e in decor.entries) e.key: [e.value.dx.round(), e.value.dy.round()],
     },
@@ -331,6 +335,7 @@ class Progress {
     p.seenIntro = j['intro'] == true;
     p.sideProject = (j['side'] as num?)?.toInt() ?? 0;
     p.inspire = (j['inspire'] as num?)?.toInt() ?? 1;
+    p.furni = j['furni'];
     final d = j['decor'];
     if (d is Map) {
       for (final e in d.entries) {

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
+import 'package:dev_life/game/iso.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/game/people.dart';
 import 'package:dev_life/model/progress.dart';
@@ -83,6 +84,9 @@ void main() {
 
     Future<void> room(Offset at) => tester.tapAt(state.world.cam.toScreen(at));
     Future<void> toDoor() async {
+      // 문이 화면 밖이면 먼저 문 쪽으로 걸어간다 (시점이 사람을 따라간다).
+      await room(Iso.center(1, 6));
+      await wait(3);
       await room(hotspotById('door')!.tap.center);
       for (var i = 0; i < 150 && find.textContaining('가기 ·').evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -141,7 +145,7 @@ void main() {
     await wait(1.5);
     // 모니터: 친구, 팀플
     state.clock = 13 * 60.0;
-    await room(const Offset(110, 200));
+    await room(hotspotById('desk')!.tap.center);
     for (var i = 0; i < 200 && find.text('학습 나무').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

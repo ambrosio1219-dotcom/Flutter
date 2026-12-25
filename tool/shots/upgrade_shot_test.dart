@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/assets.dart';
 import 'package:dev_life/game/game_screen.dart';
+import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,14 +49,14 @@ void main() {
       await tester.tap(find.text('이어하기'));
       await wait(4);
       await shoot(tester, key, 'room_lv$lv');
-      await tester.tapAt(state.world.cam.toScreen(const Offset(110, 200)));
+      await tester.tapAt(state.world.cam.toScreen(hotspotById('desk')!.tap.center));
       for (var i = 0; i < 120 && state.world.povAlpha < .97; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await shoot(tester, key, 'pov_desk_lv$lv');
       state.closePanelForTest();
       await wait(3);
-      await tester.tapAt(state.world.cam.toScreen(const Offset(182, 436)));
+      await tester.tapAt(state.world.cam.toScreen(hotspotById('cat')!.tap.center));
       for (var i = 0; i < 120 && state.world.povAlpha < .99; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }

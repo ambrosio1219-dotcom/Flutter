@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import '../model/progress.dart';
 import 'assets.dart';
+import 'iso.dart';
+import 'iso_painter.dart';
 import 'layout.dart';
 import 'decor.dart';
 import 'world.dart';
@@ -34,16 +36,9 @@ class ScenePainter extends CustomPainter {
     canvas.translate(-v.left, -v.top);
     final m = minute();
     final light = DayClock.daylight(m.round());
-    _sky(canvas, m, light);
-    canvas.drawImage(art.roomAt(world.roomLevel), Offset.zero, _px);
-    if (world.pose == Pose.guitar) {
-      canvas.drawImage(art.guitarGoneAt(world.roomLevel), const Offset(206, 192), _px);
-    }
-    if (world.gear.contains('treats')) _treatBowl(canvas, const Offset(212, 452), 1);
-    _monitor(canvas, light);
-    for (final e in world.decor.entries) {
-      if (decorById(e.key).wall) paintDecor(canvas, e.key, e.value, world.t);
-    }
+    final iso = _iso();
+    iso.paintRoom(canvas, (c, g) => _sky(c, m, light, g: g));
+    if (world.decor.containsKey('lights')) _stringLights(canvas, light);
     _actors(canvas);
     _tint(canvas, light);
     _glows(canvas, light);
@@ -291,7 +286,8 @@ class ScenePainter extends CustomPainter {
     return _night;
   }
 
-  void _sky(Canvas c, double minute, double light, {Rect g = RoomLayout.windowGlass}) {
+  void _sky(Canvas c, double minute, double light, {Rect? g}) {
+    g ??= RoomLayout.windowGlass;
     // 가까이 본 큰 창문이면 건물과 빗줄기도 그만큼 많고 크게
     final k = g.height / RoomLayout.windowGlass.height;
     c.save();
@@ -442,45 +438,45 @@ class ScenePainter extends CustomPainter {
     c.restore();
   }
 
-  void _monitor(Canvas c, double light) {
-    final r = RoomLayout.monitor;
-    final on = world.pose == Pose.desk;
-    c.drawRect(r, Paint()..color = on ? const Color(0xff141b2d) : const Color(0xff10151f));
-    c.save();
-    c.clipRect(r);
-    if (on) {
-      // 흐르는 코드
-      final scroll = (world.typing * 9);
-      final rnd = Random(3);
-      final lines = List.generate(40, (_) => (rnd.nextInt(4), 8 + rnd.nextInt(40), rnd.nextInt(5)));
-      for (var i = 0; i < 14; i++) {
-        final idx = (i + scroll.floor()) % lines.length;
-        final y = r.top + 3 + i * 3 - (scroll % 1) * 3;
-        final l = lines[idx];
-        var x = r.left + 3 + l.$1 * 4.0;
-        final len = l.$2.toDouble();
-        final split = len * .4;
-        c.drawRect(Rect.fromLTWH(x, y, split, 1), Paint()..color = _codeColors[l.$3]);
-        c.drawRect(Rect.fromLTWH(x + split + 2, y, len - split, 1), Paint()..color = _codeColors[(l.$3 + 2) % 5]);
-      }
-      // 커서
-      if ((world.t * 2).floor().isEven) {
-        c.drawRect(Rect.fromLTWH(r.left + 6, r.bottom - 6, 3, 2), Paint()..color = const Color(0xffffffff));
-      }
-    } else {
-      // 화면 보호기: 천천히 움직이는 작은 별과 터미널 프롬프트
-      final p = Paint()..color = const Color(0xff2b3a55);
-      c.drawRect(Rect.fromLTWH(r.left + 4, r.top + 4, 10, 2), Paint()..color = const Color(0xff4f8c7a));
-      if ((world.t * 1.5).floor().isEven) {
-        c.drawRect(Rect.fromLTWH(r.left + 16, r.top + 4, 2, 2), Paint()..color = const Color(0xff9fb3c8));
-      }
-      for (var i = 0; i < 6; i++) {
-        final x = r.left + ((i * 23 + world.t * (3 + i)) % r.width);
-        final y = r.top + 12 + (i * 11) % (r.height - 14);
-        c.drawRect(Rect.fromLTWH(x, y, 1, 1), p..color = const Color(0xff52648a));
-      }
+  /// 지금 상태로 방 화가를 만든다.
+  IsoPainter _iso() => IsoPainter(
+    RoomLayout.plan,
+    IsoState(
+      t: world.t,
+      level: world.roomLevel,
+      monitorOn: world.pose == Pose.desk,
+      typing: world.typing,
+      lampOn: world.floorLamp,
+      guitarOut: world.pose == Pose.guitar,
+      musicOn: world.musicOn,
+      sleeping: world.pose == Pose.sleep,
+      treats: world.gear.contains('treats'),
+    ),
+  );
+
+  /// 오른쪽 벽 위에 건 줄 전구.
+  void _stringLights(Canvas c, double light) {
+    final dark = 1 - light;
+    final wire = Paint()
+      ..color = const Color(0xff3a3046)
+      ..isAntiAlias = false;
+    for (var x = .2; x < Iso.cols - .2; x += .05) {
+      final sag = sin((x % 1) * pi) * 4;
+      final pt = Iso.p(x, .02, 96 - sag);
+      c.drawRect(Rect.fromLTWH(pt.dx.roundToDouble(), pt.dy.roundToDouble(), 1, 1), wire);
     }
-    c.restore();
+    for (var i = 0; i < 15; i++) {
+      final x = .5 + i * .5;
+      final sag = sin((x % 1) * pi) * 4;
+      final pt = Iso.p(x, .02, 93 - sag);
+      final on = (world.t * 1.2 + i * .37) % 3 > .4;
+      final col = [const Color(0xfff2c879), const Color(0xffe58a9a), const Color(0xff7fd1b9)][i % 3];
+      c.drawRect(
+        Rect.fromLTWH(pt.dx.roundToDouble() - 1, pt.dy.roundToDouble(), 3, 3),
+        Paint()..color = on ? col : col.withValues(alpha: .5),
+      );
+      if (on) _glow(c, pt, 14, col, .3 * dark + .04);
+    }
   }
 
   // ───────── 캐릭터·고양이·의자 ─────────
@@ -517,68 +513,74 @@ class ScenePainter extends CustomPainter {
     c.drawRect(Rect.fromLTWH(feet.dx - w / 2, feet.dy - 1, w, 1), p);
   }
 
+  /// 칸 위의 깊이 (gx + gy). 클수록 앞이라 나중에 그린다.
+  static double _depth(Offset feet) {
+    final (gx, gy) = Iso.toGrid(feet);
+    return gx + gy;
+  }
+
   void _actors(Canvas c) {
     final draws = <(double, void Function())>[];
     final w = world;
-    const chairFeet = Offset(112, 306);
-    // 의자
-    draws.add((
-      chairFeet.dy,
-      () {
-        if (w.pose == Pose.desk) {
-          _sprite(c, w.frame().$1, const Offset(112, 286));
-        }
-        _shadow(c, chairFeet, 28);
-        _sprite(c, 'chair', chairFeet + const Offset(0, 1));
-      },
-    ));
-    // 고양이
-    draws.add((
-      w.cat.dy,
-      () {
-        final tail = (w.t * 1.6).floor().isEven;
-        final name = w.catAwake
-            ? (tail ? 'cat_sit0' : 'cat_sit1')
-            : ((w.t * .8).floor().isEven ? 'cat_loaf0' : 'cat_loaf1');
-        _sprite(c, name, w.cat);
-      },
-    ));
-    // 산 소품
-    for (final e in w.decor.entries) {
-      final item = decorById(e.key);
-      if (item.wall) continue;
+    final plan = RoomLayout.plan;
+    final iso = _iso();
+    // 가구 (러그는 늘 맨 아래)
+    for (final id in plan.placements.keys) {
+      final pl = plan.placements[id]!;
+      final def = RoomPlan.defOf(id);
+      final (sw, sd) = RoomPlan.sizeOf(def, pl.rot);
+      final depth = def.solid ? pl.gx + sw / 2 + pl.gy + sd / 2 : -100.0;
       draws.add((
-        e.value.dy,
+        depth,
         () {
-          paintDecor(c, e.key, e.value, w.t, musicOn: w.musicOn);
-          if (w.decorating) _outline(c, item.rectAt(e.value).inflate(3), w.dragging == e.key);
+          if (id.startsWith('decor:')) {
+            final feet = Iso.center(pl.gx, pl.gy) + const Offset(0, 5);
+            paintDecor(c, id.substring(6), feet, w.t, musicOn: w.musicOn);
+          } else {
+            iso.paintFurniture(c, id);
+          }
+          if (w.decorating) _isoOutline(c, id, w.dragging == id);
+        },
+      ));
+    }
+    // 의자: 앉았을 때는 사람 앞(위)에, 아닐 때는 그 칸의 사람 뒤에
+    final chairAt = furniturePoint(plan, 'desk', 1, 1.35);
+    if (chairAt != null) {
+      draws.add((_depth(chairAt) + (w.pose == Pose.desk ? .3 : -.3), () => iso.paintChair(c)));
+    }
+    // 고양이
+    final catBed = plan.placements['catbed'];
+    if (catBed != null) {
+      draws.add((
+        catBed.gx + catBed.gy + 1.01,
+        () {
+          final tail = (w.t * 1.6).floor().isEven;
+          final name = w.catAwake
+              ? (tail ? 'cat_sit0' : 'cat_sit1')
+              : ((w.t * .8).floor().isEven ? 'cat_loaf0' : 'cat_loaf1');
+          _sprite(c, name, w.cat + const Offset(0, -3));
         },
       ));
     }
     // 플레이어
-    if (w.pose != Pose.desk && w.pose != Pose.out) {
-      if (w.pose == Pose.sleep) {
-        draws.add((
-          600,
-          () {
-            // 이불 속 몸
-            final body = Paint()..color = const Color(0xff2f7f7a);
-            c.drawRect(const Rect.fromLTRB(30, 600, 112, 640), body);
-            c.drawRect(const Rect.fromLTRB(34, 598, 108, 600), Paint()..color = const Color(0xff4aa39c));
-            _sprite(c, 'sleep', const Offset(70, 598));
-          },
-        ));
-      } else {
-        draws.add((
-          w.player.dy,
-          () {
-            final f = w.frame();
-            _shadow(c, w.player, 22);
-            final bob = w.pose == Pose.walk && (w.walkPhase.floor() % 2 == 1) ? -1.0 : 0.0;
-            _sprite(c, f.$1, w.player + Offset(0, bob), flip: f.$2);
-          },
-        ));
+    if (w.pose == Pose.desk && chairAt != null) {
+      draws.add((_depth(chairAt), () => _sprite(c, w.frame().$1, chairAt + const Offset(0, -14))));
+    } else if (w.pose == Pose.sleep) {
+      final head = furniturePoint(plan, 'bed', 1, .5, 22);
+      final bed = plan.placements['bed'];
+      if (head != null && bed != null) {
+        draws.add((bed.gx + bed.gy + 3.02, () => _sprite(c, 'sleep', head + const Offset(0, 6))));
       }
+    } else if (w.pose != Pose.out) {
+      draws.add((
+        _depth(w.player),
+        () {
+          final f = w.frame();
+          _shadow(c, w.player, 22);
+          final bob = w.pose == Pose.walk && (w.walkPhase.floor() % 2 == 1) ? -1.0 : 0.0;
+          _sprite(c, f.$1, w.player + Offset(0, bob), flip: f.$2);
+        },
+      ));
     }
     draws.sort((a, b) => a.$1.compareTo(b.$1));
     for (final d in draws) {
@@ -586,20 +588,32 @@ class ScenePainter extends CustomPainter {
     }
   }
 
-  void _outline(Canvas c, Rect r, bool active) {
-    final p = Paint()..color = active ? const Color(0xffffe08a) : const Color(0xccfff3d6);
+  /// 꾸미기 중인 가구의 바닥 칸 테두리.
+  void _isoOutline(Canvas c, String id, bool active) {
+    final plan = RoomLayout.plan;
+    final pl = plan.placements[id]!;
+    final (sw, sd) = RoomPlan.sizeOf(RoomPlan.defOf(id), pl.rot);
+    final x0 = pl.gx.toDouble(), y0 = pl.gy.toDouble(), x1 = x0 + sw, y1 = y0 + sd;
+    final col = active ? const Color(0xffffe08a) : const Color(0x99fff3d6);
     final on = (world.t * 4).floor().isEven;
-    for (var x = r.left; x < r.right; x += 4) {
-      if (((x - r.left) ~/ 4).isEven == on) {
-        c.drawRect(Rect.fromLTWH(x, r.top, 2, 1), p);
-        c.drawRect(Rect.fromLTWH(x, r.bottom, 2, 1), p);
+    final p = Paint()
+      ..color = col
+      ..isAntiAlias = false;
+    void dashed(Offset a, Offset b) {
+      final n = ((b - a).distance / 3).ceil();
+      for (var i = 0; i < n; i++) {
+        if ((i.isEven) != on) continue;
+        final pt = Offset.lerp(a, b, i / n)!;
+        c.drawRect(Rect.fromLTWH(pt.dx.roundToDouble(), pt.dy.roundToDouble(), active ? 2 : 1, 1), p);
       }
     }
-    for (var y = r.top; y < r.bottom; y += 4) {
-      if (((y - r.top) ~/ 4).isEven == on) {
-        c.drawRect(Rect.fromLTWH(r.left, y, 1, 2), p);
-        c.drawRect(Rect.fromLTWH(r.right, y, 1, 2), p);
-      }
+
+    dashed(Iso.p(x0, y0), Iso.p(x1, y0));
+    dashed(Iso.p(x1, y0), Iso.p(x1, y1));
+    dashed(Iso.p(x1, y1), Iso.p(x0, y1));
+    dashed(Iso.p(x0, y1), Iso.p(x0, y0));
+    if (active) {
+      c.drawRect(plan.boundsOf(id).inflate(2), Paint()..color = const Color(0x18ffe08a));
     }
   }
 
@@ -632,22 +646,20 @@ class ScenePainter extends CustomPainter {
 
   void _glows(Canvas c, double light) {
     final dark = 1 - light;
+    final iso = _iso();
     final mon = world.pose == Pose.desk ? .55 : .25;
-    _glow(c, RoomLayout.monitor.center, 70, const Color(0xff6d8cff), mon * (dark * .8 + .25));
-    _glow(c, const Offset(186, 212), 64, const Color(0xffffc46b), .42 * dark + .05);
-    if (world.floorLamp) {
-      _glow(c, const Offset(336, 312), 96, const Color(0xffffb35c), .5 * dark + .06);
+    _glow(c, iso.monitorCenter, 60, const Color(0xff6d8cff), mon * (dark * .8 + .25));
+    _glow(c, iso.deskLamp, 50, const Color(0xffffc46b), .42 * dark + .05);
+    final lamp = iso.lampHead;
+    if (world.floorLamp && lamp != null) {
+      _glow(c, lamp, 90, const Color(0xffffb35c), .5 * dark + .06);
     }
-    final lights = world.decor['lights'];
-    if (lights != null) {
-      for (var i = 0; i < 16; i += 2) {
-        _glow(c, lights + Offset(-150.0 + i * 20, 6), 26, const Color(0xffffc46b), .32 * dark + .04);
-      }
+    final tank = RoomLayout.plan.placements['decor:fishtank'];
+    if (tank != null) {
+      _glow(c, Iso.center(tank.gx, tank.gy) + const Offset(0, -20), 30, const Color(0xff6fd0ff), .3 * dark);
     }
-    final tank = world.decor['fishtank'];
-    if (tank != null) _glow(c, tank + const Offset(0, -24), 34, const Color(0xff6fd0ff), .3 * dark);
     // 창으로 들어오는 빛
-    _glow(c, const Offset(107, 150), 120, const Color(0xffbcd0ff), .16 * light);
+    _glow(c, IsoPainter.glassRect.center + const Offset(30, 30), 110, const Color(0xffbcd0ff), .16 * light);
     // 화면이 너무 다 보이지 않게 가장자리를 살짝 어둡게
     final vignette = ui.Gradient.radial(
       const Offset(180, 380),

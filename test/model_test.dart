@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/decor.dart';
+import 'package:dev_life/game/iso.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 
@@ -68,7 +69,8 @@ void main() {
   });
 
   test('방의 모든 물건까지 걸어갈 수 있다', () {
-    const start = Offset(180, 560);
+    RoomLayout.setPlan(RoomPlan());
+    final start = Iso.center(3, 5);
     expect(RoomLayout.walkable(start.dx, start.dy), isTrue);
     for (final h in hotspots) {
       final path = PathFinder.find(start, h.stand);
@@ -78,23 +80,27 @@ void main() {
     }
   });
 
-  test('소품은 처음 자리에 둘 수 있고, 저장하면 자리가 남는다', () {
+  test('소품은 빈 칸에 놓이고, 저장하면 가구 배치가 남는다', () {
+    final plan = RoomPlan();
     for (final d in decorItems) {
       if (d.wall) continue;
-      expect(RoomLayout.canPlace(d.footprintAt(d.home)), isTrue, reason: d.id);
+      plan.ensureDecor(d.id);
+      expect(plan.placements.containsKey('decor:${d.id}'), isTrue, reason: d.id);
     }
-    final p = Progress()..decor['beanbag'] = const Offset(210, 580);
-    expect(Progress.decode(p.encode()).decor['beanbag'], const Offset(210, 580));
+    final p = Progress()..furni = plan.toJson();
+    final back = RoomPlan.fromJson(Progress.decode(p.encode()).furni);
+    expect(back.placements, plan.placements);
   });
 
-  test('소품을 놓아도 모든 물건까지 걸어갈 수 있다', () {
-    RoomLayout.setDecorFootprints([
-      for (final d in decorItems)
-        if (!d.wall) d.footprintAt(d.home),
-    ]);
-    addTearDown(() => RoomLayout.setDecorFootprints(const []));
+  test('소품을 다 놓아도 모든 물건까지 걸어갈 수 있다', () {
+    final plan = RoomPlan();
+    for (final d in decorItems) {
+      if (!d.wall) plan.ensureDecor(d.id);
+    }
+    RoomLayout.setPlan(plan);
+    addTearDown(() => RoomLayout.setPlan(RoomPlan()));
     for (final h in hotspots) {
-      final path = PathFinder.find(const Offset(180, 560), h.stand);
+      final path = PathFinder.find(Iso.center(doorFeature.standX, doorFeature.standY), h.stand);
       expect(path.last, h.stand, reason: h.id);
       for (final pt in path) {
         expect(RoomLayout.walkable(pt.dx, pt.dy), isTrue, reason: '${h.id} $pt');

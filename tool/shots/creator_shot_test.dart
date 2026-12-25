@@ -93,7 +93,7 @@ void main() {
     expect(state.p.trait, 'social');
     await shoot(tester, key, 'cr_room_night');
     // 걷는 모습과 커피 머신 앞 손
-    await tester.tapAt(state.world.cam.toScreen(const Offset(200, 470)));
+    await tester.tapAt(state.world.cam.toScreen(hotspotById('cat')!.tap.center));
     await settle(6);
     await shoot(tester, key, 'cr_walk');
     state.clock = 10 * 60.0;

@@ -27,6 +27,7 @@ import '../ui/faces.dart';
 import '../ui/creator.dart';
 import '../model/look.dart';
 import 'assets.dart';
+import 'iso.dart';
 import 'layout.dart';
 import 'scene_painter.dart';
 import 'world.dart';
@@ -161,7 +162,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       settings = st;
       _applySettings();
       world.decor = p.decor;
+      RoomLayout.setPlan(RoomPlan.fromJson(p.furni));
       _applyFootprints();
+      if (!RoomLayout.walkable(world.player.dx, world.player.dy)) world.player = RoomLayout.clampToFloor(world.player);
       _prepareRoom();
       if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
       clock = p.minute.toDouble();
@@ -337,7 +340,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       hasSave = true;
       p = fresh;
       world.decor = p.decor;
+      RoomLayout.setPlan(RoomPlan.fromJson(p.furni));
       _applyFootprints();
+      if (!RoomLayout.walkable(world.player.dx, world.player.dy)) world.player = RoomLayout.clampToFloor(world.player);
       clock = p.minute.toDouble();
       coffeeToday = 0;
       petInspiredToday = 0;
@@ -348,7 +353,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.exitPov();
       pendingArrive = null;
       world.standUp();
-      world.player = const Offset(190, 380);
+      world.player = Iso.center(3, 5);
       fresh.minute = 19 * 60; // 첫날은 이사 온 날 밤
       clock = fresh.minute.toDouble();
       eventQueue.clear();
@@ -424,7 +429,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     if (mounted) setState(() => menuFor = null);
   }
 
-  void _tapRoom(Offset at) {
+  void _tapRoom(Offset at, {Hotspot? direct}) {
     if (!started) return;
     if (pendingArrive != null) return;
     if (act != null || world.decorating) return;
@@ -440,20 +445,22 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.standUp();
     }
     Sound.i.play('tap', volume: .35);
-    for (final h in hotspots) {
-      if (h.tap.contains(at)) {
-        world.goToHotspot(h);
-        return;
-      }
+    final h = direct ?? hotspotAt(at);
+    if (h != null) {
+      world.goToHotspot(h);
+      return;
     }
     world.walkTo(at);
   }
+
+  /// 물건 앞에 서는 자리 (가구를 옮기면 바뀐다).
+  Offset _standOf(String id) => hotspotById(id)?.stand ?? Iso.center(3, 5);
 
   void _arrive(String id) {
     visited.add(id);
     _refreshMarkers();
     if (id == 'desk') {
-      world.player = const Offset(112, 306);
+      world.player = _standOf('desk');
       world.startPose(Pose.desk);
     }
     if (settings.closeUp && art?.pov[id] != null) {
@@ -550,7 +557,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _guitar() {
     setState(() => menuFor = null);
-    world.player = const Offset(208, 314);
+    world.player = _standOf('guitar');
     world.startPose(Pose.guitar);
     Sound.i.play('guitar', volume: .6);
     p.guitarCount++;
@@ -676,7 +683,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     act = TimedActivity(2.6, () {
       fadeTarget = 0;
       world.pose = Pose.idle;
-      world.player = const Offset(268, 690);
+      world.player = _standOf('door');
       world.facing = Facing.back;
       Sound.i.play('door', volume: .5);
       _spend(40);
@@ -698,7 +705,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   void _water() {
     setState(() => menuFor = null);
-    world.emit('spark', const Offset(318, 572), count: 6, spread: 20);
+    world.emit(
+      'spark',
+      furniturePoint(RoomLayout.plan, 'plant', .5, .5, 40) ?? _standOf('plant'),
+      count: 6,
+      spread: 20,
+    );
     world.emitPov('spark', const Offset(180, 300), count: 10, spread: 160);
     p.changeCondition(2);
     _say('잎이 반짝여요. 너도 쑥쑥 자라라.');
@@ -780,7 +792,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     duckToday = false;
     fadeTarget = 0;
     world.standUp();
-    world.player = const Offset(154, 640);
+    world.player = _standOf('bed');
     world.cam.focus = null;
     world.exitPov();
     _refreshMarkers();
@@ -937,7 +949,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(travelMinutes);
     Sound.i.play('door', volume: .5);
     world.pose = Pose.idle;
-    world.player = const Offset(268, 690);
+    world.player = _standOf('door');
     world.facing = Facing.back;
     world.cam.focus = null;
     world.exitPov();
@@ -1228,7 +1240,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
     _checkAch();
     _spend(10);
-    world.emit('spark', RoomLayout.monitor.center, count: 8, spread: 40);
+    world.emit('spark', RoomLayout.monitorCenter, count: 8, spread: 40);
     if (p.career.title != before) careerUp = p.career.title;
     _save();
     return gain;
@@ -1258,7 +1270,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   // ───────── 방 꾸미기 ─────────
 
-  Offset? _grabOffset;
+  (int, int)? _grabOffset;
 
   void _buyDecor(DecorItem item) {
     if (p.decor.containsKey(item.id) || p.money < item.price) return;
@@ -1269,10 +1281,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     if (item.wall) {
       _closePanel();
       _say('${item.name}을(를) 걸었어요. 방이 한결 포근해요.');
-      world.emit('spark', item.home + const Offset(0, 8), count: 10, spread: 60);
+      world.emit('spark', Iso.p(4, 0, 96), count: 10, spread: 60);
       return;
     }
-    _startDecorating(select: item.id);
+    _applyFootprints();
+    _startDecorating(select: 'decor:${item.id}');
   }
 
   void _startDecorating({String? select}) {
@@ -1288,40 +1301,42 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
   }
 
+  /// 손가락 아래 가구를 집는다. 겹치면 앞쪽(깊이가 큰) 것, 러그는 다른 게 없을 때만.
   void _dragStart(Offset at) {
+    final plan = RoomLayout.plan;
     String? hit;
-    var bestY = -1.0;
-    for (final e in p.decor.entries) {
-      final item = decorById(e.key);
-      if (item.wall) continue;
-      if (item.rectAt(e.value).inflate(8).contains(at) && e.value.dy > bestY) {
-        hit = e.key;
-        bestY = e.value.dy;
+    var best = -1.0;
+    for (final id in plan.placements.keys) {
+      if (!plan.boundsOf(id).inflate(4).contains(at)) continue;
+      final depth = plan.depthOf(id) + (RoomPlan.defOf(id).solid ? 100 : 0);
+      if (depth > best) {
+        best = depth;
+        hit = id;
       }
     }
-    world.dragging = hit;
-    _grabOffset = hit == null ? null : p.decor[hit]! - at;
-    if (hit != null) Sound.i.play('tap', volume: .4);
+    setState(() => world.dragging = hit);
+    if (hit == null) {
+      _grabOffset = null;
+      return;
+    }
+    final pl = plan.placements[hit]!;
+    final (tx, ty) = Iso.tileAt(at);
+    _grabOffset = (tx - pl.gx, ty - pl.gy);
+    Sound.i.play('tap', volume: .4);
   }
 
   void _dragMove(Offset at, Offset delta) {
     final id = world.dragging;
-    if (id == null || _grabOffset == null) return;
-    final item = decorById(id);
-    var foot = at + _grabOffset!;
-    final f = RoomLayout.floor;
-    foot = Offset(
-      foot.dx.clamp(f.left + item.size.width / 2, f.right - item.size.width / 2),
-      foot.dy.clamp(f.top + 8, f.bottom - 1),
-    );
-    // 가구 위나 물건 앞 서는 자리에는 못 둔다. 그럴 땐 가로·세로 중 되는 쪽으로만 미끄러진다.
-    final old = p.decor[id]!;
-    if (RoomLayout.canPlace(item.footprintAt(foot))) {
-      p.decor[id] = foot;
-    } else if (RoomLayout.canPlace(item.footprintAt(Offset(foot.dx, old.dy)))) {
-      p.decor[id] = Offset(foot.dx, old.dy);
-    } else if (RoomLayout.canPlace(item.footprintAt(Offset(old.dx, foot.dy)))) {
-      p.decor[id] = Offset(old.dx, foot.dy);
+    final grab = _grabOffset;
+    if (id == null || grab == null) return;
+    final plan = RoomLayout.plan;
+    final pl = plan.placements[id]!;
+    final (tx, ty) = Iso.tileAt(at);
+    final to = pl.moved(tx - grab.$1, ty - grab.$2);
+    if (to == pl) return;
+    // 안 되는 자리면 가로·세로 중 되는 쪽으로만 미끄러진다.
+    if (plan.place(id, to) || plan.place(id, pl.moved(to.gx, pl.gy)) || plan.place(id, pl.moved(pl.gx, to.gy))) {
+      Sound.i.play('tap', volume: .15);
     }
   }
 
@@ -1329,11 +1344,32 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _grabOffset = null;
   }
 
+  /// 고른 가구를 돌린다. 제자리에서 안 되면 가까운 자리로 옮겨 본다.
+  void _rotateSelected() {
+    final id = world.dragging;
+    if (id == null) return;
+    final plan = RoomLayout.plan;
+    final pl = plan.placements[id]!;
+    final turned = pl.turned();
+    for (final (dx, dy) in const [(0, 0), (-1, 0), (0, -1), (-1, -1), (1, 0), (0, 1), (-2, 0), (0, -2)]) {
+      if (plan.place(id, turned.moved(pl.gx + dx, pl.gy + dy))) {
+        Sound.i.play('ok', volume: .35);
+        setState(() {});
+        return;
+      }
+    }
+    _toast('여기서는 돌릴 자리가 없어요');
+  }
+
+  /// 방 배치를 걷는 길에 반영하고 저장할 자리에 적어 둔다.
   void _applyFootprints() {
-    RoomLayout.setDecorFootprints([
-      for (final e in p.decor.entries)
-        if (!decorById(e.key).wall) decorById(e.key).footprintAt(e.value),
-    ]);
+    final plan = RoomLayout.plan;
+    for (final e in p.decor.entries) {
+      if (!decorById(e.key).wall) plan.ensureDecor(e.key);
+    }
+    plan.removeMissingDecor(p.decor.keys.where((k) => !decorById(k).wall));
+    p.furni = plan.toJson();
+    PathFinder.reset();
   }
 
   void _finishDecorating() {
@@ -1346,7 +1382,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       world.dragging = null;
     });
     Sound.i.play('ok', volume: .5);
-    _say(p.decor.isEmpty ? '언젠가 방을 꾸며 봐야지.' : '마음에 드는 방이 됐어요.');
+    _say('마음에 드는 방이 됐어요.');
     _save();
   }
 
@@ -1368,12 +1404,16 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                     Text('방 꾸미기', style: px(13, bold: true)),
                     const SizedBox(height: 2),
                     Text(
-                      p.decor.values.isEmpty ? '책장 공책에서 소품을 사 보세요.' : '소품을 손가락으로 끌어서 옮겨요.',
+                      world.dragging == null ? '가구를 손가락으로 끌어서 옮겨요.' : '끌어서 옮기고, 돌리기로 방향을 바꿔요.',
                       style: px(10, color: Pal.inkSoft),
                     ),
                   ],
                 ),
               ),
+              if (world.dragging != null) ...[
+                PixelButton(label: '돌리기', onTap: _rotateSelected, size: 11),
+                const SizedBox(width: 6),
+              ],
               PixelButton(label: '다 했어요', onTap: _finishDecorating, size: 11),
             ],
           ),
@@ -1529,7 +1569,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                         child: Semantics(
                           button: true,
                           label: h.label,
-                          onTap: () => _tapRoom(h.tap.center),
+                          onTap: () => _tapRoom(h.tap.center, direct: h),
                           child: const SizedBox.expand(),
                         ),
                       ),
@@ -1565,11 +1605,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   concept = c;
                   panel = Panel.concept;
                   world.startPose(Pose.desk);
-                  world.player = const Offset(112, 306);
+                  world.player = _standOf('desk');
                 }),
                 onRetry: (prob) {
                   world.startPose(Pose.desk);
-                  world.player = const Offset(112, 306);
+                  world.player = _standOf('desk');
                   _openProblem(prob);
                 },
                 onClose: _closePanel,
@@ -1886,7 +1926,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         }
         // 생각 말풍선은 누르는 걸 막지 않는다 (그 아래 물건도 누를 수 있게).
         final ignore = menu.isEmpty;
-        final anchor = world.cam.toScreen(world.pose == Pose.sleep ? const Offset(70, 590) : world.player);
+        final anchor = world.cam.toScreen(
+          world.pose == Pose.sleep ? (furniturePoint(RoomLayout.plan, 'bed', 1, .5, 26) ?? world.player) : world.player,
+        );
         final headroom = 66 * world.cam.zoom;
         const w = 196.0;
         final left = (anchor.dx - w / 2).clamp(6.0, RoomLayout.width - w - 6);

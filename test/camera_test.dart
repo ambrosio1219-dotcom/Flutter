@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/camera.dart';
+import 'package:dev_life/game/iso.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/game/world.dart';
 import 'package:dev_life/model/settings.dart';
@@ -7,7 +8,7 @@ import 'package:dev_life/model/settings.dart';
 void main() {
   test('모든 물건에 다가가는 시점이 있고, 그 물건과 서는 자리가 화면 안에 보인다', () {
     for (final h in hotspots) {
-      expect(camViews.containsKey(h.id), isTrue, reason: h.id);
+      expect(camViewFor(h.id), isNotNull, reason: h.id);
       final cam = Camera()..focus = h.id;
       cam.snap();
       final v = cam.visible;
@@ -18,7 +19,7 @@ void main() {
       expect(v.contains(h.tap.center), isTrue, reason: '${h.id} 물건이 화면 밖');
       expect(v.contains(h.stand), isTrue, reason: '${h.id} 서는 자리가 화면 밖');
       // 다가간 화면에서도 바닥 한 곳은 눌러서 돌아올 수 있어야 한다
-      expect(v.overlaps(RoomLayout.floor), isTrue, reason: h.id);
+      expect(v.overlaps(Iso.bounds), isTrue, reason: h.id);
     }
   });
 
@@ -34,7 +35,7 @@ void main() {
     final cam = Camera()..focus = 'window';
     cam.update(.1);
     expect(cam.zoom, greaterThan(1));
-    expect(cam.zoom, lessThan(1.8));
+    expect(cam.zoom, lessThan(camZoom['window']!));
     for (var i = 0; i < 40; i++) {
       cam.update(.05);
     }
@@ -43,20 +44,20 @@ void main() {
     for (var i = 0; i < 40; i++) {
       cam.update(.05);
     }
-    expect(cam.zoom, closeTo(1, .01));
+    expect(cam.zoom, closeTo(Camera.baseZoom, .01));
   });
 
   test('다른 곳으로 걸어가면 시점이 풀린다', () {
     final w = World();
     w.cam.focus = 'cat';
-    w.walkTo(const Offset(200, 600));
+    w.walkTo(Iso.center(5, 6));
     expect(w.cam.focus, isNull);
   });
 
   test('화살표는 늘 은은하게 보이고, 가까이 가면 또렷해진다', () {
     final w = World()..showMarkers = true;
     final desk = hotspotById('desk')!;
-    w.player = const Offset(200, 650);
+    w.player = Iso.center(6, 7);
     final far = w.markerAlpha(desk);
     expect(far, greaterThan(.2));
     expect(far, lessThan(.6));
@@ -64,7 +65,7 @@ void main() {
     expect(w.markerAlpha(desk), greaterThan(.9));
     // "움직일 때만"이면 멀리 서 있을 땐 안 보인다
     w.arrowsAlways = false;
-    w.player = const Offset(200, 650);
+    w.player = Iso.center(6, 7);
     expect(w.markerAlpha(desk), 0);
     w.movedGlow = 1.6;
     expect(w.markerAlpha(desk), greaterThan(.6));
@@ -73,8 +74,9 @@ void main() {
   test('창문 낙서는 유리 안에만 그려지고, 마치면 김과 함께 사라진다', () {
     final w = World();
     w.startDoodle();
-    w.doodleAt(const Offset(80, 100), newStroke: true);
-    w.doodleAt(const Offset(100, 100));
+    final g = RoomLayout.windowGlass;
+    w.doodleAt(g.center - const Offset(8, 0), newStroke: true);
+    w.doodleAt(g.center + const Offset(8, 0));
     w.doodleAt(const Offset(300, 600)); // 유리 밖
     expect(w.strokes.single.length, greaterThan(5));
     // 유리 안의 비율 좌표로 저장된다

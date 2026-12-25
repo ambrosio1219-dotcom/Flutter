@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
+import 'package:dev_life/game/iso.dart';
 import 'package:dev_life/game/layout.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:dev_life/ui/ide.dart';
@@ -105,7 +106,7 @@ void main() {
     }
 
     // 창문 앞으로 가면 캐릭터 눈으로 본 창밖 장면이 된다.
-    await room(const Offset(107, 120));
+    await room(hotspotById('window')!.tap.center);
     await untilPov();
     await wait(.5);
     await shoot(tester, key, 'zoom_window');
@@ -147,16 +148,16 @@ void main() {
     await wait(.3);
     await back();
     // 바닥을 누르면 걸어가면서 방 전체로 돌아온다.
-    await room(const Offset(180, 380));
+    await room(Iso.center(4, 6));
     await wait(3);
-    await room(const Offset(182, 436));
+    await room(hotspotById('cat')!.tap.center);
     await wait(5);
     await shoot(tester, key, 'cat_menu');
     await tester.tap(find.text('▶ 쓰다듬기'));
     await wait(.6);
     await shoot(tester, key, 'cat_pet');
     await wait(6);
-    await room(const Offset(110, 200));
+    await room(hotspotById('desk')!.tap.center);
     for (var i = 0; i < 120 && state.world.povAlpha < .9; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -283,14 +284,14 @@ void main() {
       await tester.tap(find.text('좋아요'));
       await wait(.4);
     }
-    await room(const Offset(222, 250));
+    await room(hotspotById('guitar')!.tap.center);
     await wait(4);
     await tester.tap(find.textContaining('기타 치기'));
     await wait(1.5);
     await shoot(tester, key, 'guitar');
     await wait(2);
     await back();
-    await room(const Offset(300, 90));
+    await room(hotspotById('shelf')!.tap.center);
     await wait(4);
     await shoot(tester, key, 'notebook');
     p.money = 100;
@@ -300,7 +301,7 @@ void main() {
     await tester.tap(find.text('30코인'));
     await wait(1);
     await shoot(tester, key, 'decorating');
-    final gesture = await tester.startGesture(const Offset(236, 370));
+    final gesture = await tester.startGesture(state.world.cam.toScreen(Iso.center(5, 6)));
     for (var i = 0; i < 10; i++) {
       await gesture.moveBy(const Offset(-10, 12));
       await tester.pump(const Duration(milliseconds: 30));
@@ -309,13 +310,13 @@ void main() {
     await wait(.3);
     await tester.tap(find.text('다 했어요'));
     await wait(1);
-    await room(const Offset(300, 90));
+    await room(hotspotById('shelf')!.tap.center);
     await wait(4);
     await tester.tap(find.text('꾸미기'));
     await wait(.3);
     await tester.tap(find.text('15코인'));
     await wait(1);
-    await room(const Offset(300, 90));
+    await room(hotspotById('shelf')!.tap.center);
     await wait(4);
     await tester.tap(find.text('꾸미기'));
     await wait(.3);
@@ -325,7 +326,7 @@ void main() {
     await wait(3);
     await shoot(tester, key, 'decorated');
     expect(p.decor.keys, containsAll(['fishtank', 'lights', 'beanbag']));
-    expect(p.decor['fishtank']!.dy, greaterThan(450));
+    expect((p.furni as Map).containsKey('decor:fishtank'), isTrue);
     // 나머지 물건 앞 장면 (낮 시간으로 돌려서)
     state.clock = 10 * 60.0;
     for (final id in ['coffee', 'radio', 'lamp', 'plant', 'door', 'bed']) {
