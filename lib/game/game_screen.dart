@@ -145,7 +145,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 장면을 작은 판에 그리고 엔진이 흐림 없이 키우게 한다 (화면마다 이미지를 따로 만들지 않는다).
   Widget _pixelated(Widget paint) {
     final q = _physPerUnit / _pixDensity;
-    if (q <= 1.05) return paint;
+    if (q <= 1.05 || Uri.base.queryParameters['px'] == '0') return paint;
     return Align(
       alignment: Alignment.topLeft,
       child: Transform.scale(
