@@ -191,6 +191,52 @@ void main() {
     await useProp('work');
     await shoot(tester, key, 'out_office');
     await leave();
+    // 버스로 다른 구역
+    Future<void> ride(String label) async {
+      await dismiss();
+      await walkToSpot('bus');
+      await wait(.5);
+      expect(find.text('버스 정류장'), findsOneWidget);
+      await tester.tap(find.text('▶ $label'));
+      await wait(2);
+    }
+
+    p.money = 120;
+    p.guitar = 'f_guitar';
+    p.guitarXp = 30;
+    p.stats[Stat.back] = 40;
+    state.clock = 13 * 60.0;
+    await walkToSpot('bus');
+    await wait(.5);
+    await shoot(tester, key, 'out_bus');
+    state.closePanelForTest();
+    await wait(.5);
+    await ride('대학가 가는 버스');
+    expect(district.id, 'campus');
+    await shoot(tester, key, 'out_campus');
+    state.clock = 13 * 60.0;
+    await walkToSpot('library');
+    await wait(1.5);
+    await useProp('study');
+    await shoot(tester, key, 'out_library');
+    await leave();
+    await ride('번화가 가는 버스');
+    expect(district.id, 'downtown');
+    state.clock = 15 * 60.0;
+    await walkToSpot('busking');
+    await wait(.5);
+    await shoot(tester, key, 'out_busking');
+    await ride('IT 단지 가는 버스');
+    expect(district.id, 'itpark');
+    await shoot(tester, key, 'out_itpark');
+    state.clock = 18 * 60.0;
+    await walkToSpot('meetup');
+    await wait(1.5);
+    await useProp('seminar');
+    await shoot(tester, key, 'out_meetup');
+    await leave();
+    await ride('우리 동네 가는 버스');
+    expect(district.id, 'home');
     state.town!.arrivedAt = null;
     state.town!.goingTo = null;
     await walkToSpot('home');

@@ -339,6 +339,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   'park' => '벤치에 앉기',
                   'bus' => '버스 타기',
                   'exit' => '밖으로 나가기',
+                  'busking' => '버스킹 하기',
                   _ => district.indoor ? _propLabel(sp.id, sp.label) : '${sp.label} 들어가기',
                 })
               : (h != null ? (_actLabels[h.id] ?? '${h.label} 살펴보기') : null);
@@ -1149,6 +1150,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     duckToday = false;
     fadeTarget = 0;
     town = null;
+    district = homeDistrict;
+    busHere = 'home';
+    _outside = null;
     world.standUp();
     world.player = _standOf('bed');
     world.cam.focus = null;
@@ -1250,6 +1254,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   // ───────── 집 밖으로 ─────────
 
   void _doPlace(PlaceAction a) {
+    if (place == 'bus') {
+      _rideBus(a);
+      return;
+    }
     final pl = placeById(place!);
     final now = clock.floor();
     if (a.when != null && !a.when!(p)) {
@@ -1280,6 +1288,41 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
     _checkAch();
     _save();
+  }
+
+  /// 버스를 타고 다른 구역으로.
+  void _rideBus(PlaceAction a) {
+    if (!(a.when?.call(p) ?? true)) {
+      setState(() => placeResult = a.why?.call(p) ?? '지금은 갈 수 없어요.');
+      return;
+    }
+    if (p.money < busFare) {
+      setState(() => placeResult = '버스비 $busFare코인이 없어요. 걸어서는 너무 멀어요.');
+      return;
+    }
+    if (clock.floor() + busMinutes + travelMinutes > _dayEnd) {
+      setState(() => placeResult = '막차가 끊겼어요. 오늘은 집에 가요.');
+      return;
+    }
+    p.money -= busFare;
+    _spend(busMinutes);
+    Sound.i.play('door', volume: .4);
+    final to = districtById(a.id);
+    p.log('go', to.name);
+    setState(() {
+      place = null;
+      placeResult = null;
+      panel = Panel.none;
+    });
+    fadeTarget = 1;
+    act = TimedActivity(1.2, () {
+      fadeTarget = 0;
+      district = to;
+      busHere = to.id;
+      setState(() => town = TownWalk()..facing = Facing.front);
+      _say(to.id == 'home' ? '우리 동네로 돌아왔어요. 익숙한 골목.' : '${to.name}에 내렸어요. 처음 보는 거리예요.');
+      _save();
+    });
   }
 
   /// 장소에서 나와 동네로 (문 앞에 선다).
@@ -1342,7 +1385,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       district = interiorFor(pl.id, pl.name, [
         // 사람은 그날 있을 때만 서 있다.
         for (final a in pl.actions)
-          if (a.when == null || propKind(pl.id, a.id) != 'person' || a.when!(p)) (a.id, a.label),
+          if (a.when == null || !const {'minji', 'teammeet'}.contains(a.id) || a.when!(p)) (a.id, a.label),
       ]);
       setState(() {
         place = pl.id;
@@ -1398,7 +1441,27 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       return;
     }
     if (id == 'bus') {
-      _say('버스 노선은 곧 열려요. 대학가·번화가·IT 단지로 갈 수 있게 준비 중이에요.');
+      busHere = district.id;
+      Sound.i.play('ok', volume: .3);
+      setState(() {
+        place = 'bus';
+        placeResult = placeById('bus').blurb;
+        panel = Panel.place;
+      });
+      return;
+    }
+    if (id == 'busking') {
+      final pl = placeById('busking');
+      if (!placeOpenAt(pl, clock.floor())) {
+        _say('버스킹은 ${placeHours(pl)}에 할 수 있어요. 지금은 사람이 없어요.');
+        return;
+      }
+      place = 'busking';
+      _doPlace(pl.actions.first);
+      final r = placeResult;
+      place = null;
+      placeResult = null;
+      if (r != null) _say(r);
       return;
     }
     final placeId = id == 'park' ? 'park' : buildings.firstWhere((b) => b.id == id).place!;
@@ -1488,6 +1551,19 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 child: RawImage(image: img, fit: BoxFit.cover, filterQuality: FilterQuality.none),
               ),
             )
+          else if (pl.id == 'bus')
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: RoomLayout.width / 2,
+              child: CustomPaint(
+                painter: _BusMap(busHere, {
+                  for (final z in zones)
+                    if (z.id == busHere || zoneOpen(p, z.id)) z.id,
+                }),
+              ),
+            )
           else if (pl.id == 'music')
             Positioned(
               left: 0,
@@ -1569,7 +1645,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text('▶ ${a.label}', style: px(12, bold: true)),
-                                        Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
+                                        Text(
+                                          (a.when?.call(p) ?? true) || a.why == null
+                                              ? '${a.minutes}분 · ${a.hint}'
+                                              : (a.why!(p).startsWith('지금 여기') ? a.why!(p) : '잠김 · ${a.why!(p)}'),
+                                          style: px(9, color: Pal.inkSoft),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -2912,6 +2993,70 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       ),
     );
   }
+}
+
+/// 버스 노선도: 네 구역을 잇는 줄, 지금 자리, 잠긴 곳.
+class _BusMap extends CustomPainter {
+  _BusMap(this.here, this.open);
+  final String here;
+  final Set<String> open;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()..isAntiAlias = false;
+    c.drawRect(Offset.zero & s, p..color = const Color(0xff2e3a46));
+    // 빗물 맺힌 유리
+    for (var i = 0; i < 40; i++) {
+      final x = (i * 53 % s.width), y = (i * 97 % s.height);
+      c.drawRect(Rect.fromLTWH(x, y, 2, 6), p..color = const Color(0x339ab8d8));
+    }
+    final board = Rect.fromLTWH(24, 40, s.width - 48, s.height - 80);
+    c.drawRect(board.inflate(4), p..color = const Color(0xff1a242c));
+    c.drawRect(board, p..color = const Color(0xffe8e2d0));
+    c.drawRect(Rect.fromLTWH(board.left, board.top, board.width, 22), p..color = const Color(0xff3e7a5a));
+    _text(c, '마을버스 7번', Offset(board.left + 10, board.top + 4), 12, const Color(0xfff6eedd), bold: true);
+    final y = board.center.dy + 10;
+    final x0 = board.left + 40, x1 = board.right - 40;
+    c.drawRect(Rect.fromLTRB(x0, y - 3, x1, y + 3), p..color = const Color(0xff3e7a5a));
+    for (var i = 0; i < zones.length; i++) {
+      final z = zones[i];
+      final x = x0 + (x1 - x0) * i / (zones.length - 1);
+      final isOpen = open.contains(z.id);
+      final me = z.id == here;
+      c.drawCircle(Offset(x, y), me ? 10 : 8, p..color = const Color(0xff1a242c));
+      c.drawCircle(
+        Offset(x, y),
+        me ? 7 : 5,
+        p..color = me ? const Color(0xfff2c879) : (isOpen ? const Color(0xfff6eedd) : const Color(0xff8a8a8a)),
+      );
+      final up = i.isEven;
+      _text(
+        c,
+        isOpen ? z.name : '${z.name} (잠김)',
+        Offset(x - 40, up ? y - 40 : y + 18),
+        11,
+        isOpen ? const Color(0xff2a2230) : const Color(0xff8a8480),
+        width: 80,
+        bold: me,
+      );
+      if (me) _text(c, '지금 여기', Offset(x - 40, up ? y + 16 : y - 34), 9, const Color(0xffb0603a), width: 80);
+    }
+  }
+
+  void _text(Canvas c, String t, Offset at, double size, Color col, {double width = 200, bool bold = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: t,
+        style: TextStyle(fontFamily: 'Galmuri', fontSize: size, color: col, fontWeight: bold ? FontWeight.bold : null),
+      ),
+      textAlign: width < 200 ? TextAlign.center : TextAlign.left,
+      textDirection: TextDirection.ltr,
+    )..layout(minWidth: width < 200 ? width : 0, maxWidth: width);
+    tp.paint(c, at);
+  }
+
+  @override
+  bool shouldRepaint(_BusMap old) => old.here != here || old.open.length != open.length;
 }
 
 class _Tail extends CustomPainter {

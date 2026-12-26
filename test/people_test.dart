@@ -5,6 +5,7 @@ import 'package:dev_life/game/career_path.dart';
 import 'package:dev_life/game/economy.dart';
 import 'package:dev_life/game/life.dart';
 import 'package:dev_life/game/people.dart';
+import 'package:dev_life/game/town.dart';
 import 'package:dev_life/model/progress.dart';
 
 void main() {
@@ -167,7 +168,10 @@ void main() {
         for (final a in pl.actions) {
           final p = Progress()
             ..money = 100
-            ..day = 6;
+            ..day = 6
+            ..guitar = 'f_guitar'
+            ..guitarXp = 100
+            ..sickDays = 1;
           if (a.id == 'teammeet') {
             meet(p, 'junho');
             startTeam(p, 'jam', Role.dev, {'junho': Role.test});
@@ -177,6 +181,43 @@ void main() {
           expect(text, isNotEmpty, reason: '${pl.id}/${a.id}');
           expect(p.money, greaterThanOrEqualTo(0));
           expect(p.condition, inInclusiveRange(0, 100));
+        }
+      }
+    });
+
+    test('구역은 조건을 채우면 열리고, 한 번 열리면 계속 열려 있다', () {
+      final p = Progress()..money = 10;
+      expect(zoneOpen(p, 'home'), isTrue);
+      expect(zoneOpen(p, 'campus'), isFalse);
+      p.money = 60;
+      expect(zoneOpen(p, 'campus'), isTrue);
+      p.money = 0;
+      expect(zoneOpen(p, 'campus'), isTrue);
+      expect(zoneOpen(p, 'downtown'), isFalse);
+      p.guitarXp = 30;
+      expect(zoneOpen(p, 'downtown'), isTrue);
+      expect(zoneOpen(p, 'itpark'), isFalse);
+      busHere = 'campus';
+      final bus = placeById('bus');
+      expect(bus.actions.firstWhere((a) => a.id == 'campus').when!(p), isFalse);
+      expect(bus.actions.firstWhere((a) => a.id == 'home').when!(p), isTrue);
+      expect(bus.actions.firstWhere((a) => a.id == 'itpark').why!(p), contains('신입'));
+      busHere = 'home';
+    });
+
+    test('구역마다 건물이 장소와 이어지고, 실내 지도가 만들어진다', () {
+      for (final d in districts) {
+        for (final b in d.buildings) {
+          if (b.place == null || b.place == 'home') continue;
+          final pl = placeById(b.place!);
+          expect(pl.id, b.place, reason: '${d.id}/${b.id}');
+          final room = interiorFor(pl.id, pl.name, [for (final a in pl.actions) (a.id, a.label)]);
+          expect(room.indoor, isTrue);
+          expect(room.buildings, hasLength(pl.actions.length));
+          for (final prop in room.buildings) {
+            final (x, y) = prop.door;
+            expect(x >= 0 && y >= 0 && x < room.cols && y < room.rows, isTrue, reason: '${pl.id}/${prop.id}');
+          }
         }
       }
     });

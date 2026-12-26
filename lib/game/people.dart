@@ -786,9 +786,249 @@ final places = <Place>[
       return ('젖은 흙냄새. 머리가 가벼워졌어요. 컨디션 +8, 멘탈 +4', const []);
     }),
   ]),
+  // ───── 대학가 ─────
+  Place('library', '시립 도서관', '높은 책장 사이로 빗소리가 작게 들려요. 다들 조용히 무언가에 몰두해 있어요.', 9 * 60, 22 * 60, [
+    PlaceAction('study', '전공책 펼쳐 공부', 60, '컨디션 -4 · 능력치 +1', (p, r) {
+      final s = Stat.values[r.nextInt(Stat.values.length)];
+      p.addStat(s, 1);
+      p.changeCondition(-4);
+      p.count('library');
+      p.log('library', statNames[s]!);
+      return ('${statNames[s]} 책을 한 챕터 끝냈어요. 밑줄이 가득해요. ${statNames[s]} +1', const []);
+    }),
+    PlaceAction('read', '소설 한 권 읽기', 40, '멘탈 +4 · 영감 +1', (p, r) {
+      p.changeMental(4);
+      p.gainInspire();
+      p.log('library', 'novel');
+      return ('주인공이 꼭 나 같아서 한참 읽었어요. 멘탈 +4, 영감 +1', const []);
+    }),
+    PlaceAction('nap', '열람실 책상에서 졸기', 20, '컨디션 +6', (p, r) {
+      p.changeCondition(6);
+      return ('책을 베개 삼아 깜빡 잠들었어요. 침 안 흘렸겠지... 컨디션 +6', const []);
+    }),
+  ]),
+  Place('usedmusic', '오래된 음 중고 악기', '손때 묻은 기타와 앰프가 빼곡해요. 사장님은 늘 낡은 블루스를 틀어 둬요.', 12 * 60, 21 * 60, [
+    PlaceAction('g_used', '중고 기타 구경', 15, '멘탈 +2 · 기타 실력 +1', (p, r) {
+      p.changeMental(2);
+      p.guitarXp += 1;
+      return ('줄 높이가 다 달라요. 기타마다 성격이 있네요. 기타 실력 +1', const []);
+    }),
+    PlaceAction(
+      'amp',
+      '진짜 앰프로 연습',
+      30,
+      '기타 실력 +3 · 내 기타가 있어야 해요',
+      (p, r) {
+        p.guitarXp += 3;
+        p.changeMental(3);
+        return ('집에서는 못 내는 큰 소리! 손끝이 저릿해요. 기타 실력 +3', const []);
+      },
+      when: (p) => p.guitar.isNotEmpty,
+      why: (p) => '내 기타가 있어야 해요. 현음 악기점에서 살 수 있어요.',
+    ),
+    PlaceAction('talk_owner', '사장님과 이야기', 15, '멘탈 +3', (p, r) {
+      p.changeMental(3);
+      return (
+        [
+          '"기타는 비싼 것보다 매일 치는 게 이겨." 사장님 말이 오래 남아요.',
+          '"번화가에 버스킹 거리가 있어. 실력이 늘면 가 봐."',
+          '사장님 젊었을 적 밴드 사진을 봤어요. 머리가 길었어요.',
+        ][r.nextInt(3)],
+        const [],
+      );
+    }),
+  ]),
+  Place('parttime', '책방 모퉁이', '대학가 골목의 작은 서점. 사장님이 알바생을 구하고 있어요.', 10 * 60, 22 * 60, [
+    PlaceAction('shift', '서점 알바 (4시간)', 240, '+24코인 · 컨디션 -12', (p, r) {
+      p.earn(24);
+      p.changeCondition(-12);
+      p.count('parttime');
+      p.log('work', '서점 알바');
+      return ('책을 나르고 계산하고 포장했어요. 허리가 뻐근해요. +24코인', const []);
+    }),
+    PlaceAction('sort', '책 정리 돕기 (1시간)', 60, '+6코인 · 컨디션 -3', (p, r) {
+      p.earn(6);
+      p.changeCondition(-3);
+      p.log('work', '책 정리');
+      return ('신간을 가나다순으로 꽂았어요. 개발 책 코너를 발견했어요. +6코인', const []);
+    }),
+  ]),
+  // ───── 번화가 ─────
+  Place('hospital', '새벽 병원', '하얀 불빛, 소독약 냄새. 접수대 간호사가 친절하게 웃어요.', 9 * 60, 18 * 60, [
+    PlaceAction(
+      'doctor',
+      '진료 받기',
+      60,
+      '20코인 · 감기가 나아요',
+      (p, r) {
+        p.money -= 20;
+        p.sickDays = 0;
+        p.changeCondition(10);
+        p.log('hospital');
+        return ('주사 한 대와 약 처방. 몸이 한결 가벼워요. 감기가 나았어요.', const []);
+      },
+      when: (p) => p.sick && p.money >= 20,
+      why: (p) => p.sick ? '진료비 20코인이 필요해요.' : '아픈 데가 없어요. 아플 때 오면 돼요.',
+    ),
+    PlaceAction('rest', '대기실 의자에서 쉬기', 20, '컨디션 +4', (p, r) {
+      p.changeCondition(4);
+      return ('대기실 텔레비전에서 날씨 예보가 나와요. 내일도 비.', const []);
+    }),
+  ]),
+  Place('busking', '버스킹 거리', '광장 한쪽, 비를 피할 수 있는 처마 밑. 지나가는 사람이 많아요.', 14 * 60, 23 * 60, [
+    PlaceAction(
+      'play',
+      '기타 치며 버스킹',
+      60,
+      '기타 실력만큼 코인 · 기타 실력 +2',
+      (p, r) {
+        final lv = guitarLevel(p.guitarXp);
+        final coins = 2 + lv * 3 + r.nextInt(4);
+        p.earn(coins);
+        p.guitarXp += 2;
+        p.changeMental(4);
+        p.changeCondition(-5);
+        p.count('busking');
+        p.log('busking');
+        final crowd = lv >= 4 ? '사람들이 둥글게 모여 박수를 쳐요!' : (lv >= 2 ? '몇 명이 멈춰 서서 들어 줬어요.' : '아이 한 명이 끝까지 들어 줬어요.');
+        return ('$crowd 기타 케이스에 +$coins코인. 기타 실력 +2', const []);
+      },
+      when: (p) => p.guitar.isNotEmpty,
+      why: (p) => '내 기타가 있어야 해요.',
+    ),
+  ]),
+  Place('venue', '작은 공연장 파동', '지하로 내려가면 낮은 천장과 작은 무대. 오늘도 누군가 노래해요.', 18 * 60, 24 * 60, [
+    PlaceAction(
+      'show',
+      '공연 보기',
+      90,
+      '8코인 · 멘탈 +10 · 영감 +1',
+      (p, r) {
+        p.money -= 8;
+        p.changeMental(10);
+        p.gainInspire();
+        p.log('venue', 'show');
+        return ('베이스가 가슴을 울렸어요. 나도 저 무대에 서 보고 싶어요. 멘탈 +10', const []);
+      },
+      when: (p) => p.money >= 8,
+      why: (p) => '입장료 8코인이 필요해요.',
+    ),
+    PlaceAction(
+      'openmic',
+      '오픈 마이크 무대',
+      60,
+      '기타 Lv.3부터 · +15코인 · 기타 실력 +4',
+      (p, r) {
+        p.earn(15);
+        p.guitarXp += 4;
+        p.changeMental(8);
+        p.count('openmic');
+        p.log('venue', 'openmic');
+        return ('떨리는 손으로 세 곡을 쳤어요. 박수 소리가 아직 귀에 남아요. +15코인', const []);
+      },
+      when: (p) => p.guitar.isNotEmpty && guitarLevel(p.guitarXp) >= 3,
+      why: (p) => '기타 Lv.3부터 무대에 설 수 있어요. 지금 Lv.${guitarLevel(p.guitarXp)}.',
+    ),
+    PlaceAction('talk_staff', '음향 스태프와 이야기', 15, '멘탈 +3', (p, r) {
+      p.changeMental(3);
+      return ('"믹서도 결국 코드야." 스태프가 음향 프로그램을 보여 줬어요.', const []);
+    }),
+  ]),
+  // ───── IT 단지 ─────
+  Place('company', '구름소프트', '사원증을 찍고 들어가요. 모니터 두 대가 놓인 내 자리가 있어요.', 9 * 60, 21 * 60, [
+    PlaceAction('job_dev', '개발 근무 (4시간)', 240, '+55코인 · 컨디션 -14 · 능력치 +1', (p, r) {
+      final s = Stat.values[r.nextInt(Stat.values.length)];
+      p.earn(55);
+      p.addStat(s, 1);
+      p.changeCondition(-14);
+      p.count('work');
+      p.log('work', '구름소프트');
+      return ('기능 하나를 배포했어요. 슬랙에 박수 이모지가 달렸어요. +55코인, ${statNames[s]} +1', const []);
+    }),
+    PlaceAction('review', '팀장님 코드 리뷰', 60, '알고리즘 +1 · 멘탈 -2', (p, r) {
+      p.addStat(Stat.algo, 1);
+      p.changeMental(-2);
+      return ('빨간 댓글이 서른 개. 그래도 다 맞는 말이에요. 알고리즘 +1', const []);
+    }),
+    PlaceAction('lounge', '사내 탕비실 간식', 10, '무료 · 배부름 +15', (p, r) {
+      p.hunger = min(100, p.hunger + 15);
+      return ('과자 서랍이 꽉 차 있어요. 회사 다닐 맛이 나요.', const []);
+    }),
+  ]),
+  Place('meetup', '개발자 라운지', '퇴근한 개발자들이 모이는 곳. 화이트보드에 오늘 발표 주제가 적혀 있어요.', 17 * 60, 23 * 60, [
+    PlaceAction('seminar', '기술 발표 듣기', 60, '영감 +1 · 능력치 +1', (p, r) {
+      final s = Stat.values[r.nextInt(Stat.values.length)];
+      p.addStat(s, 1);
+      p.gainInspire();
+      p.log('meetup', statNames[s]!);
+      return ('${statNames[s]} 발표를 들었어요. 바로 써 보고 싶은 게 생겼어요. 영감 +1', const []);
+    }),
+    PlaceAction('meetup_chat', '개발자들과 이야기', 30, '협업 +1 · 멘탈 +2', (p, r) {
+      p.addStat(Stat.team, 1);
+      p.changeMental(2);
+      return ('명함을 세 장 받았어요. 다들 처음엔 나 같았대요. 협업 +1', const []);
+    }),
+    PlaceAction('pizza', '남은 피자 먹기', 10, '무료 · 배부름 +20', (p, r) {
+      p.hunger = min(100, p.hunger + 20);
+      return ('식은 피자도 맛있어요. 개발자 모임의 국룰.', const []);
+    }),
+  ]),
 ];
 
-Place placeById(String id) => places.firstWhere((x) => x.id == id, orElse: () => places.first);
+/// 버스로 갈 수 있는 구역과 여는 조건.
+class Zone {
+  const Zone(this.id, this.name, this.need, this.cond);
+  final String id;
+  final String name;
+
+  /// 아직 잠겼을 때 보여 줄 여는 조건.
+  final String need;
+  final bool Function(Progress p) cond;
+}
+
+final zones = <Zone>[
+  Zone('home', '우리 동네', '', (p) => true),
+  Zone('campus', '대학가', '코인을 50 모으면 열려요', (p) => p.money >= 50),
+  Zone(
+    'downtown',
+    '번화가',
+    '기타 Lv.2가 되거나 인턴이 되면 열려요',
+    (p) => guitarLevel(p.guitarXp) >= 2 || careers.indexOf(p.career) >= 1,
+  ),
+  Zone('itpark', 'IT 단지', '신입 개발자가 되면 열려요', (p) => careers.indexOf(p.career) >= 2),
+];
+
+/// 한 번 열린 구역은 계속 열려 있다.
+bool zoneOpen(Progress p, String id) {
+  if (p.flags.contains('zone_$id')) return true;
+  final z = zones.firstWhere((x) => x.id == id);
+  if (!z.cond(p)) return false;
+  if (id != 'home') p.flags.add('zone_$id');
+  return true;
+}
+
+const busFare = 3;
+const busMinutes = 20;
+
+/// 정류장 장소: 할 일이 곧 갈 구역.
+Place busStop(String here) => Place('bus', '버스 정류장', '빗물 맺힌 노선도. 어디로 갈까요?', 0, 30 * 60, [
+  for (final z in zones)
+    PlaceAction(
+      z.id,
+      z.id == here ? '${z.name} (지금 여기)' : '${z.name} 가는 버스',
+      busMinutes,
+      '$busFare코인',
+      (p, r) => ('', const []),
+      when: (p) => z.id != here && zoneOpen(p, z.id),
+      why: (p) => z.id == here ? '지금 여기예요.' : z.need,
+    ),
+]);
+
+/// 지금 서 있는 구역 (버스 정류장 노선도에 쓴다).
+String busHere = 'home';
+
+Place placeById(String id) =>
+    id == 'bus' ? busStop(busHere) : places.firstWhere((x) => x.id == id, orElse: () => places.first);
 
 bool placeUnlocked(Progress p, String id) => id != 'office' || officeOpen(p);
 

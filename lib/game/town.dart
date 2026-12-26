@@ -575,14 +575,14 @@ String _floorGround(int gx, int gy) => 'floor';
 /// 장소 할 일에 맞는 가구 모양.
 String propKind(String placeId, String actionId) {
   if (actionId.startsWith('g_') || actionId == 'f_guitar' || actionId == 'try') return 'rack';
-  const person = ['meet', 'minji', 'review', 'friend', 'meetup', 'talk', 'doctor'];
+  const person = ['meet', 'minji', 'review', 'friend', 'talk', 'doctor'];
   if (person.any(actionId.contains)) return 'person';
   const shelf = ['groceries', 'medicine', 'library', 'read', 'book', 'browse', 'study'];
   if (shelf.any(actionId.contains)) return 'shelf';
-  if (actionId.contains('lecture') || actionId.contains('talkshow')) return 'board';
+  if (actionId.contains('lecture') || actionId.contains('seminar')) return 'board';
   const desk = ['work', 'job', 'focus', 'shift', 'code'];
   if (desk.any(actionId.contains)) return 'desk';
-  const counter = ['kimbap', 'drink', 'coffee', 'cake', 'lounge', 'checkup', 'pay', 'treat'];
+  const counter = ['kimbap', 'drink', 'coffee', 'cake', 'lounge', 'pizza', 'pay', 'treat'];
   if (counter.any(actionId.contains)) return 'counter';
   return 'table';
 }
