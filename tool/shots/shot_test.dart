@@ -40,7 +40,7 @@ void main() {
   testWidgets('screenshots', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.runAsync(loadFonts);
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     final key = GlobalKey();
     final minute = int.tryParse(Platform.environment['SHOT_MINUTE'] ?? '');
@@ -272,7 +272,7 @@ void main() {
     await app('달력', 'mon_calendar');
     await shoot(tester, key, 'mon_desktop');
     state.closePanelForTest();
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     state.clock = 10 * 60.0;
     p.condition = 80;
     await wait(2);
@@ -298,6 +298,8 @@ void main() {
     await tester.tap(find.text('꾸미기'));
     await wait(.5);
     await shoot(tester, key, 'shop');
+    await tester.scrollUntilVisible(find.text('30코인'), 80, scrollable: find.byType(Scrollable).last);
+    await wait(.3);
     await tester.tap(find.text('30코인'));
     await wait(1);
     await shoot(tester, key, 'decorating');
@@ -314,11 +316,15 @@ void main() {
     await wait(4);
     await tester.tap(find.text('꾸미기'));
     await wait(.3);
+    await tester.scrollUntilVisible(find.text('15코인'), 80, scrollable: find.byType(Scrollable).last);
+    await wait(.3);
     await tester.tap(find.text('15코인'));
     await wait(1);
     await room(hotspotById('shelf')!.tap.center);
     await wait(4);
     await tester.tap(find.text('꾸미기'));
+    await wait(.3);
+    await tester.scrollUntilVisible(find.text('20코인'), 80, scrollable: find.byType(Scrollable).last);
     await wait(.3);
     await tester.tap(find.text('20코인'));
     await wait(.5);

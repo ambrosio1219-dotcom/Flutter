@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   testWidgets('첫 화면이 뜨고, 누르면 방이 시작되고, 책상을 열 수 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final p = Progress();
@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('새 게임: 저장을 지울지 묻고, 캐릭터를 만들고 시작한다', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final old = Progress()
@@ -103,7 +103,7 @@ void main() {
 
   testWidgets('조이스틱으로 직접 걷고, 물건 앞에 가면 버튼이 뜬다', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -144,6 +144,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(gs.world.player, hotspotById('shelf')!.stand);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('가로형 게임: 세로로 들면 돌려 달라고 한다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xff000000),
+        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
+        home: GameScreen(audio: false, persist: false, initial: Progress()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('폰을 가로로 돌려 주세요'), findsOneWidget);
+    tester.view.physicalSize = const Size(1440, 720);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('폰을 가로로 돌려 주세요'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

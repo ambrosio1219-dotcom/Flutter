@@ -3,10 +3,10 @@ import 'dart:ui';
 import 'iso.dart';
 import 'iso_painter.dart';
 
-/// 방 그림의 좌표계. 360 x 720 가상 픽셀 안에 비스듬한 방([Iso])을 그린다.
+/// 방 그림의 좌표계. 가로로 든 폰에 맞춘 720 x 360 가상 픽셀 화면 안에 비스듬한 방([Iso])을 그린다.
 class RoomLayout {
-  static const double width = 360;
-  static const double height = 720;
+  static const double width = 720;
+  static const double height = 360;
 
   /// 지금 방의 가구 배치. 게임 화면이 저장에서 불러와 바꿔 끼운다.
   static RoomPlan plan = RoomPlan();

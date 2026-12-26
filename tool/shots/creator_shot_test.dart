@@ -36,7 +36,7 @@ void main() {
   testWidgets('creator screenshots', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.runAsync(loadFonts);
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     final key = GlobalKey();
     await tester.pumpWidget(
@@ -60,9 +60,13 @@ void main() {
     expect(find.text('저장된 게임이 없어요'), findsOneWidget);
     await tester.tap(find.text('설정'));
     await settle(5);
+    await tester.scrollUntilVisible(find.text('개발자 소개'), 60, scrollable: find.byType(Scrollable).last);
+    await settle(2);
     await tester.tap(find.text('개발자 소개'));
     await settle(5);
     await shoot(tester, key, 'cr_about');
+    await tester.scrollUntilVisible(find.text('돌아가기'), 60, scrollable: find.byType(Scrollable).last);
+    await settle(2);
     await tester.tap(find.text('돌아가기'));
     await tester.pump();
     await tester.tap(find.text('닫기'));

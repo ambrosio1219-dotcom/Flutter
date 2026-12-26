@@ -11,7 +11,7 @@ import 'layout.dart';
 import 'decor.dart';
 import 'world.dart';
 
-/// 방 한 장면을 360 x 720 가상 픽셀에 그린다.
+/// 방 한 장면을 가로 720 x 360 가상 픽셀에 그린다.
 class ScenePainter extends CustomPainter {
   ScenePainter({required this.art, required this.world, required this.minute, required Listenable repaint})
     : super(repaint: repaint);
@@ -53,7 +53,21 @@ class ScenePainter extends CustomPainter {
         const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
         Paint()..color = Color.fromRGBO(0, 0, 0, pa),
       );
+      // 눈높이 장면은 세로 그림(360 x 720)이라, 가로 화면 가운데에 세로 카드로 보여 준다.
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height),
+        Paint()..color = const Color(0xd0140f1e),
+      );
+      final card = povCard(scene);
+      canvas.drawRect(card.inflate(4), Paint()..color = const Color(0xff2a2233));
+      canvas.save();
+      canvas.clipRect(card);
+      final (o, k, top) = _povXf(scene);
+      canvas.translate(o.dx, o.dy);
+      canvas.scale(k);
+      canvas.translate(0, -top);
       _pov(canvas, scene, m, light);
+      canvas.restore();
       canvas.restore();
       // 들어가고 나올 때 살짝 눈을 깜빡이듯 어두워진다
       final dip = sin(pi * pa) * .32;
@@ -70,6 +84,31 @@ class ScenePainter extends CustomPainter {
   // ───────── 캐릭터 눈으로 본 장면 ─────────
 
   static const povGlass = Rect.fromLTRB(44, 74, 316, 500);
+
+  /// 눈높이 장면 카드: 세로 그림의 [_povRows] 줄을 [_povK] 배로 줄여 가운데에 둔다.
+  static const double _povK = .75;
+  static const double _povRows = RoomLayout.height / _povK; // 480줄
+  static const _povCenter = {'desk': 318.0, 'window': 290.0, 'bed': 280.0, 'shelf': 330.0, 'coffee': 290.0};
+
+  static (Offset, double, double) _povXf(String id) {
+    final cy = _povCenter[id] ?? 340.0;
+    final top = (cy - _povRows / 2).clamp(0.0, 720 - _povRows);
+    final left = (RoomLayout.width - 360 * _povK) / 2;
+    return (Offset(left, 0), _povK, top);
+  }
+
+  /// 눈높이 장면 카드가 놓이는 화면 영역.
+  static Rect povCard(String id) {
+    final (o, k, _) = _povXf(id);
+    return Rect.fromLTWH(o.dx, o.dy, 360 * k, RoomLayout.height);
+  }
+
+  /// 화면 좌표 → 눈높이 장면 그림 좌표 (창 낙서에 쓴다).
+  static Offset screenToPov(String id, Offset s) {
+    final (o, k, top) = _povXf(id);
+    return (s - o) / k + Offset(0, top);
+  }
+
   static const povScreen = Rect.fromLTRB(56, 150, 304, 300);
 
   void _pov(Canvas c, String id, double minute, double light) {
@@ -122,7 +161,7 @@ class ScenePainter extends CustomPainter {
           _glow(c, const Offset(180, 262), 220, const Color(0xffffb35c), .55 * dark + .12);
           c.drawOval(const Rect.fromLTRB(80, 250, 280, 276), Paint()..color = const Color(0xfffff8d8));
         } else {
-          c.drawRect(const Rect.fromLTWH(0, 0, 360, 720), Paint()..color = const Color(0x55101020));
+          c.drawRect(const Rect.fromLTWH(0, 0, 360, 720), Paint()..color = const Color(0x55101020)); // 눈높이 장면 좌표
           c.drawOval(const Rect.fromLTRB(80, 250, 280, 276), Paint()..color = const Color(0xff6a6252));
         }
       case 'radio':

@@ -65,11 +65,11 @@ class TownPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 360;
+    final s = size.width / TownWalk.screenW;
     final v = walk.visible;
     canvas.save();
     canvas.scale(s);
-    canvas.drawRect(const Rect.fromLTWH(0, 0, 360, 720), _p(const Color(0xff1c1826)));
+    canvas.drawRect(const Rect.fromLTWH(0, 0, TownWalk.screenW, TownWalk.screenH), _p(const Color(0xff1c1826)));
     canvas.scale(TownWalk.zoom);
     canvas.translate(-v.left, -v.top);
     final m = minute();

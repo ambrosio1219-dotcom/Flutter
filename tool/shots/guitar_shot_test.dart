@@ -10,7 +10,7 @@ import 'creator_shot_test.dart' show loadFonts, shoot;
 void main() {
   testWidgets('guitar screenshots', (tester) async {
     await tester.runAsync(loadFonts);
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final key = GlobalKey();
@@ -20,8 +20,8 @@ void main() {
         child: RepaintBoundary(
           key: key,
           child: SizedBox(
-            width: 360,
-            height: 720,
+            width: 720,
+            height: 360,
             child: GuitarView(xp: 30, onClose: (_, _, _, _) {}, model: guitarModels[3]),
           ),
         ),

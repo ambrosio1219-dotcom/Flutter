@@ -195,6 +195,7 @@ class TownWalk {
   /// 화면 가운데 (사람을 따라간다).
   Offset cam = Town.center(2, 5);
   static const double zoom = 1.35;
+  static const double screenW = 720, screenH = 360;
 
   final passers = <Passerby>[
     Passerby(Town.center(6, 0), Town.center(6, 13), .12, const Color(0xffe58a9a), 0),
@@ -318,9 +319,9 @@ class TownWalk {
     return walked;
   }
 
-  /// 화면(360 x 720)에 보이는 동네 영역.
+  /// 화면(가로 720 x 360)에 보이는 동네 영역.
   Rect get visible {
-    const w = 360 / zoom, h = 720 / zoom;
+    const w = screenW / zoom, h = screenH / zoom;
     final b = Town.bounds;
     double fit(double c, double size, double lo, double hi) {
       if (size >= hi - lo) return (lo + hi) / 2 - size / 2;

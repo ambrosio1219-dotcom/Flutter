@@ -175,104 +175,126 @@ class _CharacterCreatorState extends State<CharacterCreator> {
             style: px(16, color: Pal.note, bold: true),
           ),
           const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _arrow('◀', () => setState(() => turn = turn <= 1 ? 3 : turn - 1)),
-              Expanded(
-                child: Container(
-                  height: 200,
-                  decoration: BoxDecoration(
-                    color: const Color(0xff3a3046),
-                    border: Border.all(color: const Color(0xff12101a), width: 2),
-                  ),
-                  alignment: Alignment.bottomCenter,
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: LookPreview(parts: widget.parts, look: look, turn: turn),
-                ),
-              ),
-              _arrow('▶', () => setState(() => turn = turn >= 3 ? 1 : turn + 1)),
-            ],
-          ),
-          const SizedBox(height: 6),
+          // 가로 화면: 왼쪽에 미리보기, 오른쪽에 고르기
           Expanded(
-            child: PixelBox(
-              fill: Pal.paper,
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _label('성별'),
-                    Row(
-                      children: [
-                        for (final (g, name) in const [('m', '남자'), ('f', '여자')])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: PixelButton(
-                              label: name,
-                              size: 11,
-                              fill: look.gender == g ? Pal.note : Pal.paperDark,
-                              onTap: () => setState(() {
-                                final skin = look.skin;
-                                final trait = look.trait;
-                                look = Look.forGender(g)
-                                  ..skin = skin
-                                  ..trait = trait;
-                              }),
-                            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _arrow('◀', () => setState(() => turn = turn <= 1 ? 3 : turn - 1)),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xff3a3046),
+                            border: Border.all(color: const Color(0xff12101a), width: 2),
                           ),
-                        const Spacer(),
-                        PixelButton(label: '무작위', size: 10, fill: Pal.paperDark, onTap: _random),
-                      ],
-                    ),
-                    _label('피부'),
-                    _swatches([for (final t in skinTones) t.$2[1]], look.skin, (i) => _set((l) => l.skin = i)),
-                    _part('머리', hairStyles, look.hair, (v) => _set((l) => l.hair = v)),
-                    _swatches([for (final c in hairColors) c.$2], look.hairColor, (i) => _set((l) => l.hairColor = i)),
-                    _part('얼굴', faceStyles, look.face, (v) => _set((l) => l.face = v)),
-                    _part('상의', topStyles, look.top, (v) => _set((l) => l.top = v)),
-                    _swatches([for (final c in clothColors) c.$2], look.topColor, (i) => _set((l) => l.topColor = i)),
-                    _part('하의', bottomStyles, look.bottom, (v) => _set((l) => l.bottom = v)),
-                    _swatches(
-                      [for (final c in bottomColors) c.$2],
-                      look.bottomColor,
-                      (i) => _set((l) => l.bottomColor = i),
-                    ),
-                    _part('신발', shoeStyles, look.shoes, (v) => _set((l) => l.shoes = v)),
-                    _swatches([for (final c in shoeColors) c.$2], look.shoeColor, (i) => _set((l) => l.shoeColor = i)),
-                    _label('특성 (하나 고르기)'),
-                    for (final t in traits)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Semantics(
-                          button: true,
-                          selected: look.trait == t.id,
-                          label: t.name,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _set((l) => l.trait = t.id),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: look.trait == t.id ? Pal.note : Pal.paperDark,
-                                border: Border.all(color: Pal.ink),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('${look.trait == t.id ? '● ' : '○ '}${t.name}', style: px(11, bold: true)),
-                                  Text('+ ${t.good}', style: px(9, color: Pal.teal)),
-                                  Text('- ${t.bad}', style: px(9, color: Pal.inkSoft)),
-                                ],
-                              ),
-                            ),
-                          ),
+                          alignment: Alignment.bottomCenter,
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: LookPreview(parts: widget.parts, look: look, turn: turn),
                         ),
                       ),
-                  ],
+                      _arrow('▶', () => setState(() => turn = turn >= 3 ? 1 : turn + 1)),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: PixelBox(
+                    fill: Pal.paper,
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _label('성별'),
+                          Row(
+                            children: [
+                              for (final (g, name) in const [('m', '남자'), ('f', '여자')])
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: PixelButton(
+                                    label: name,
+                                    size: 11,
+                                    fill: look.gender == g ? Pal.note : Pal.paperDark,
+                                    onTap: () => setState(() {
+                                      final skin = look.skin;
+                                      final trait = look.trait;
+                                      look = Look.forGender(g)
+                                        ..skin = skin
+                                        ..trait = trait;
+                                    }),
+                                  ),
+                                ),
+                              const Spacer(),
+                              PixelButton(label: '무작위', size: 10, fill: Pal.paperDark, onTap: _random),
+                            ],
+                          ),
+                          _label('피부'),
+                          _swatches([for (final t in skinTones) t.$2[1]], look.skin, (i) => _set((l) => l.skin = i)),
+                          _part('머리', hairStyles, look.hair, (v) => _set((l) => l.hair = v)),
+                          _swatches(
+                            [for (final c in hairColors) c.$2],
+                            look.hairColor,
+                            (i) => _set((l) => l.hairColor = i),
+                          ),
+                          _part('얼굴', faceStyles, look.face, (v) => _set((l) => l.face = v)),
+                          _part('상의', topStyles, look.top, (v) => _set((l) => l.top = v)),
+                          _swatches(
+                            [for (final c in clothColors) c.$2],
+                            look.topColor,
+                            (i) => _set((l) => l.topColor = i),
+                          ),
+                          _part('하의', bottomStyles, look.bottom, (v) => _set((l) => l.bottom = v)),
+                          _swatches(
+                            [for (final c in bottomColors) c.$2],
+                            look.bottomColor,
+                            (i) => _set((l) => l.bottomColor = i),
+                          ),
+                          _part('신발', shoeStyles, look.shoes, (v) => _set((l) => l.shoes = v)),
+                          _swatches(
+                            [for (final c in shoeColors) c.$2],
+                            look.shoeColor,
+                            (i) => _set((l) => l.shoeColor = i),
+                          ),
+                          _label('특성 (하나 고르기)'),
+                          for (final t in traits)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Semantics(
+                                button: true,
+                                selected: look.trait == t.id,
+                                label: t.name,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _set((l) => l.trait = t.id),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: look.trait == t.id ? Pal.note : Pal.paperDark,
+                                      border: Border.all(color: Pal.ink),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${look.trait == t.id ? '● ' : '○ '}${t.name}', style: px(11, bold: true)),
+                                        Text('+ ${t.good}', style: px(9, color: Pal.teal)),
+                                        Text('- ${t.bad}', style: px(9, color: Pal.inkSoft)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 6),

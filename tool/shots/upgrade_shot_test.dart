@@ -16,7 +16,7 @@ void main() {
     testWidgets('room level $lv', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.runAsync(loadFonts);
-      tester.view.physicalSize = const Size(720, 1440);
+      tester.view.physicalSize = const Size(1440, 720);
       tester.view.devicePixelRatio = 2;
       final key = GlobalKey();
       final p = Progress()

@@ -636,7 +636,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 창문 낙서. 눈높이 장면이면 큰 창, 아니면 방의 작은 창에 그린다.
   void _doodle(Offset screen, {bool newStroke = false}) {
     if (world.povScene == 'window') {
-      world.doodleAt(screen, glass: ScenePainter.povGlass, newStroke: newStroke);
+      world.doodleAt(ScenePainter.screenToPov('window', screen), glass: ScenePainter.povGlass, newStroke: newStroke);
     } else {
       world.doodleAt(world.cam.toRoom(screen), newStroke: newStroke);
     }
@@ -702,11 +702,6 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     switch (id) {
       case 'desk':
         setState(() => panel = Panel.desk);
-        final view = MediaQuery.sizeOf(context);
-        if (!rotateHintShown && view.height > view.width) {
-          rotateHintShown = true;
-          _toast('폰을 옆으로 눕히면 모니터가 똑바로 보여요');
-        }
         Sound.i.play('page', volume: .4);
       case 'shelf':
         setState(() => panel = Panel.notebook);
@@ -984,9 +979,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   List<Widget> _doodleBar() {
     return [
       Positioned(
-        left: 12,
-        right: 12,
-        bottom: 26,
+        left: 150,
+        right: 150,
+        bottom: 16,
         child: PixelBox(
           fill: Pal.paper,
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -1360,18 +1355,24 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     return Positioned.fill(
       child: Stack(
         children: [
+          // 가로 화면: 왼쪽 반은 장소 그림, 오른쪽 반은 할 일
+          Positioned.fill(
+            child: ColoredBox(color: pl.id == 'store' ? const Color(0xff3e5a7a) : const Color(0xff3e5a46)),
+          ),
           if (img != null)
-            Positioned.fill(
-              child: RawImage(image: img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
-            )
-          else
-            Positioned.fill(
-              child: ColoredBox(color: pl.id == 'store' ? const Color(0xff3e5a7a) : const Color(0xff3e5a46)),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: RoomLayout.width / 2,
+              child: ClipRect(
+                child: RawImage(image: img, fit: BoxFit.cover, filterQuality: FilterQuality.none),
+              ),
             ),
           Positioned(
-            left: 10,
+            left: RoomLayout.width / 2 + 8,
             right: 10,
-            top: 10,
+            top: 8,
             child: PixelBox(
               fill: const Color(0xf0f6eedd),
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -1395,53 +1396,56 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
           ),
           Positioned(
-            left: 10,
+            left: RoomLayout.width / 2 + 8,
             right: 10,
-            bottom: 12,
+            top: 62,
+            bottom: 8,
             child: PixelBox(
               fill: Pal.paper,
               padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (placeResult != null) ...[
-                    Text(placeResult!, style: px(12, color: Pal.teal, height: 1.45)),
-                    const SizedBox(height: 8),
-                  ],
-                  for (final a in pl.actions)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: Semantics(
-                        button: true,
-                        label: a.label,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _doPlace(a),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: (a.when?.call(p) ?? true) ? Pal.note : Pal.paperDark,
-                              border: Border.all(color: Pal.ink),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(child: Text('▶ ${a.label}', style: px(12, bold: true))),
-                                Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
-                              ],
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (placeResult != null) ...[
+                      Text(placeResult!, style: px(12, color: Pal.teal, height: 1.45)),
+                      const SizedBox(height: 8),
+                    ],
+                    for (final a in pl.actions)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Semantics(
+                          button: true,
+                          label: a.label,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _doPlace(a),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: (a.when?.call(p) ?? true) ? Pal.note : Pal.paperDark,
+                                border: Border.all(color: Pal.ink),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Text('▶ ${a.label}', style: px(12, bold: true))),
+                                  Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
+                    const SizedBox(height: 4),
+                    PixelButton(
+                      label: town != null ? '밖으로 나가기' : '집으로 돌아가기 · $travelMinutes분',
+                      expand: true,
+                      fill: Pal.paperDark,
+                      onTap: _leavePlace,
                     ),
-                  const SizedBox(height: 4),
-                  PixelButton(
-                    label: town != null ? '밖으로 나가기' : '집으로 돌아가기 · $travelMinutes분',
-                    expand: true,
-                    fill: Pal.paperDark,
-                    onTap: _leavePlace,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1453,9 +1457,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   Widget _eventCard() {
     final e = event!;
     return Positioned(
-      left: 22,
-      right: 22,
-      top: 170,
+      left: 170,
+      right: 170,
+      top: 44,
       child: PixelBox(
         fill: Pal.paper,
         padding: const EdgeInsets.all(12),
@@ -1524,7 +1528,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     return Positioned.fill(
       child: Container(
         color: const Color(0xf0141019),
-        padding: const EdgeInsets.fromLTRB(26, 90, 26, 40),
+        padding: const EdgeInsets.fromLTRB(180, 24, 180, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1796,9 +1800,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   List<Widget> _decorBar() {
     return [
       Positioned(
-        left: 12,
-        right: 12,
-        top: 56,
+        left: 130,
+        right: 130,
+        top: 46,
         child: PixelBox(
           fill: Pal.paper,
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -1904,6 +1908,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
             ),
             // 모니터는 방 화면 밖에서, 실제 모니터처럼 가로로 길게 띄운다.
             if (art != null && _inMonitor) _monitor(),
+            // 가로형 게임: 폰을 세로로 들면 돌려 달라고 한다 (웹 미리보기 등).
+            if (_portrait(context)) _rotateAsk(),
           ],
         ),
       ),
@@ -1926,6 +1932,37 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         const SizedBox(height: 18),
         Text('방 불을 켜는 중', style: px(13, color: Pal.paper)),
       ],
+    ),
+  );
+
+  bool _portrait(BuildContext context) {
+    final sz = MediaQuery.sizeOf(context);
+    return sz.height > sz.width * 1.1;
+  }
+
+  Widget _rotateAsk() => Positioned.fill(
+    child: Container(
+      color: const Color(0xff1c1826),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(width: 72, height: 72, child: CustomPaint(painter: _PhoneTurn())),
+          const SizedBox(height: 18),
+          Text(
+            '폰을 가로로 돌려 주세요',
+            style: px(16, color: Pal.note, bold: true),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '개발자 키우기는 가로 화면 게임이에요.',
+            style: px(12, color: Pal.paper),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     ),
   );
 
@@ -2018,10 +2055,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (toast != null && !_inMonitor) _toastView(),
           if (panel == Panel.notebook)
             Positioned(
-              left: 10,
-              right: 10,
-              top: 52,
-              bottom: 18,
+              left: 170,
+              right: 170,
+              top: 8,
+              bottom: 8,
               child: Notebook(
                 progress: p,
                 onConcept: (c) => setState(() {
@@ -2050,10 +2087,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (panel == Panel.ending && ending != null) _endingView(),
           if (panel == Panel.settings)
             Positioned(
-              left: 14,
-              right: 14,
-              top: 52,
-              bottom: 24,
+              left: 180,
+              right: 180,
+              top: 8,
+              bottom: 8,
               child: SettingsView(
                 showReset: started,
                 settings: settings,
@@ -2090,9 +2127,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         ),
       ),
       Positioned(
-        left: 70,
-        right: 70,
-        top: 430,
+        left: 240,
+        right: 240,
+        top: 150,
         child: PixelBox(
           fill: const Color(0xee2a2233),
           border: const Color(0xff12101a),
@@ -2351,9 +2388,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (world.doodling) return const SizedBox.shrink(); // 낙서 중에는 아래 막대만
           // 캐릭터 눈으로 보는 중: 말풍선 대신 아래쪽 메모 카드
           return Positioned(
-            left: 44,
-            right: 44,
-            bottom: 64,
+            left: 230,
+            right: 230,
+            bottom: 14,
             child: IgnorePointer(
               ignoring: menu.isEmpty,
               child: Opacity(
@@ -2477,9 +2514,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   Widget _toastView() {
     return Positioned(
-      left: 30,
-      right: 30,
-      top: _inMonitor ? null : 62,
+      left: _inMonitor ? 30 : 160,
+      right: _inMonitor ? 30 : 160,
+      top: _inMonitor ? null : 46,
       bottom: _inMonitor ? 84 : null,
       child: IgnorePointer(
         child: ValueListenableBuilder(
@@ -2706,9 +2743,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         .map((e) => '${statNames[e.key]} +${e.value}')
         .join(' · ');
     return Positioned(
-      left: 30,
-      right: 30,
-      top: 220,
+      left: 180,
+      right: 180,
+      top: 40,
       child: PixelBox(
         fill: Pal.paper,
         padding: const EdgeInsets.all(12),
@@ -2758,9 +2795,9 @@ class _Tail extends CustomPainter {
   bool shouldRepaint(covariant _Tail o) => o.fill != fill;
 }
 
-/// 시스템 표시줄을 숨기고 세로 고정.
+/// 시스템 표시줄을 숨기고 가로 고정.
 Future<void> setupSystemUi() async {
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 }
 
@@ -2786,6 +2823,29 @@ class _Gear extends CustomPainter {
         if (_rows[y][x] == '#') c.drawRect(Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1), paint);
       }
     }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 세로 폰과 돌아가는 화살표 (픽셀).
+class _PhoneTurn extends CustomPainter {
+  @override
+  void paint(Canvas c, Size s) {
+    final k = s.width / 18;
+    final p = Paint()..isAntiAlias = false;
+    void r(double x, double y, double w, double h, Color col) =>
+        c.drawRect(Rect.fromLTWH(x * k, y * k, w * k, h * k), p..color = col);
+    // 가로로 누운 폰
+    r(2, 6, 14, 8, Pal.paper);
+    r(3, 7, 12, 6, const Color(0xff3a3046));
+    r(15, 9, 1, 2, Pal.inkSoft);
+    // 위의 굽은 화살표
+    r(5, 2, 8, 1, Pal.note);
+    r(13, 2, 1, 2, Pal.note);
+    r(12, 4, 3, 1, Pal.note);
+    r(4, 2, 1, 2, Pal.note);
   }
 
   @override

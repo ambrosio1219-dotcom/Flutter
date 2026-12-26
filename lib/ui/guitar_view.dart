@@ -73,14 +73,16 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
 
   int get level => guitarLevel(widget.xp + xpGain);
 
-  // ───── 지판 그림 자리 (360 x 720 가상 좌표) ─────
-  static const neck = Rect.fromLTRB(12, 150, 348, 318);
-  static const strumZone = Rect.fromLTRB(12, 330, 348, 500);
+  // ───── 지판 그림 자리 (가로 720 x 360 가상 좌표) ─────
+  // 왼쪽: 지판(위)과 줄 튕기는 곳(아래), 오른쪽: 코드·곡·리프 고르기
+  static const neck = Rect.fromLTRB(12, 84, 474, 214);
+  static const strumZone = Rect.fromLTRB(12, 222, 474, 352);
+  static const sideLeft = 486.0;
   static const nutX = 30.0;
   static const frets = 7;
 
   static double fretX(int f) {
-    const l = (348 - nutX) / (1 - 0.7130); // 2^(-7/12) ≈ 0.713
+    final l = (neck.right - 6 - nutX) / (1 - pow(2, -frets / 12)); // 마지막 프렛이 지판 끝에 오게
     return nutX + l * (1 - pow(2, -f / 12));
   }
 
@@ -423,7 +425,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
         Positioned(
           left: 10,
           right: 10,
-          top: 64,
+          top: 8,
           child: Row(
             children: [
               for (final (m, label) in const [
@@ -454,19 +456,19 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
         Positioned(
           left: 12,
           right: 12,
-          top: 100,
+          top: 38,
           child: Text(note ?? _hint(), style: px(10, color: Pal.paper), maxLines: 2),
         ),
         Positioned(
-          right: 12,
-          top: 128,
+          right: 720 - sideLeft + 12,
+          top: 64,
           child: Text('${gtr.fullName} · 실력 Lv.$lv', style: px(10, color: Pal.yellow)),
         ),
         if (flash != null && flashFor > 0)
           Positioned(
             left: 0,
-            right: 0,
-            top: 300,
+            width: sideLeft,
+            top: 136,
             child: IgnorePointer(
               child: Center(
                 child: Text(
@@ -478,8 +480,8 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
           ),
         // 주법 켜고 끄기
         Positioned(
-          left: 10,
-          top: 128,
+          left: 12,
+          top: 64,
           child: Row(
             children: [
               if (mode == GuitarMode.riff)
@@ -507,7 +509,13 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
           ),
         ),
         // 아래: 코드 / 곡 / 리프 고르기
-        Positioned(left: 8, right: 8, top: 512, child: _bottom(lv)),
+        Positioned(
+          left: sideLeft,
+          right: 10,
+          top: 84,
+          bottom: 8,
+          child: SingleChildScrollView(child: _bottom(lv)),
+        ),
       ],
     );
   }
@@ -591,7 +599,7 @@ class GuitarViewState extends State<GuitarView> with SingleTickerProviderStateMi
     children: [
       for (final c in chords)
         SizedBox(
-          width: 64,
+          width: 52,
           child: PixelButton(
             label: c.name,
             size: 12,
@@ -656,7 +664,7 @@ class _GuitarPainter extends CustomPainter {
 
   @override
   void paint(Canvas c, Size size) {
-    final k = size.width / 360;
+    final k = size.width / 720;
     c.save();
     c.scale(k);
     const neck = GuitarViewState.neck;
@@ -697,10 +705,10 @@ class _GuitarPainter extends CustomPainter {
         _p(const Color(0xffb8b8c0)),
       );
     } else {
-      c.drawCircle(zone.center + const Offset(40, 0), 64, _p(const Color(0xff2a1a12)));
+      c.drawCircle(zone.center + const Offset(40, 0), 54, _p(const Color(0xff2a1a12)));
       c.drawCircle(
         zone.center + const Offset(40, 0),
-        70,
+        60,
         Paint()
           ..color = const Color(0xff8a5a30)
           ..style = PaintingStyle.stroke

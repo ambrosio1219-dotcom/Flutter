@@ -67,14 +67,14 @@ void main() {
   });
 
   testWidgets('연습곡을 박에 맞춰 치면 점수와 실력이 오른다', (tester) async {
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     int? gained;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 0, onClose: (s, x, _, _) => gained = x)),
+        child: SizedBox(width: 720, height: 360, child: GuitarView(xp: 0, onClose: (s, x, _, _) => gained = x)),
       ),
     );
     await tester.tap(find.text('연습곡'));
@@ -100,14 +100,14 @@ void main() {
   });
 
   testWidgets('지판 위 손가락으로 밴딩·슬라이드·해머링·풀링오프를 한다', (tester) async {
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     Set<String>? techs;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: SizedBox(width: 360, height: 720, child: GuitarView(xp: 0, onClose: (_, _, _, t) => techs = t)),
+        child: SizedBox(width: 720, height: 360, child: GuitarView(xp: 0, onClose: (_, _, _, t) => techs = t)),
       ),
     );
     await tester.tap(find.text('리프'));

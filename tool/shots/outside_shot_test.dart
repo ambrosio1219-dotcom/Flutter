@@ -41,7 +41,7 @@ void main() {
   testWidgets('outside screenshots', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.runAsync(loadFonts);
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     tester.view.devicePixelRatio = 2;
     final key = GlobalKey();
     final p = Progress()
@@ -205,7 +205,7 @@ void main() {
     await shoot(tester, key, 'out_mon_team_run');
     expect(p.team, isNotNull);
     state.closePanelForTest();
-    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.physicalSize = const Size(1440, 720);
     await wait(1.5);
     await shoot(tester, key, 'out_story');
     expect(find.textContaining('백엔드 스터디'), findsOneWidget);
