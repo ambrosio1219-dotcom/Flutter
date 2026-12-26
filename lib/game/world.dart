@@ -140,7 +140,10 @@ class World {
   /// 물건 앞에 서면 그쪽으로 다가가는 시점.
   final Camera cam = Camera();
 
-  static const double speed = 62; // 초당 픽셀
+  /// 걷기와 뛰기 빠르기 (초당 픽셀). 기본은 걷기, 뛰기 버튼을 켜면 뛴다.
+  static const double walkSpeed = 36, runSpeed = 66;
+  bool run = false;
+  double get speed => run ? runSpeed : walkSpeed;
 
   /// 조이스틱 입력 (화면 방향, 길이 0~1). 손을 떼면 0.
   Offset stick = Offset.zero;
@@ -163,7 +166,7 @@ class World {
     goingTo = null;
     cam.focus = null;
     final dir = stick / mag;
-    final v = dir * speed * 1.15 * min(1.0, mag) * dt;
+    final v = dir * speed * min(1.0, mag) * dt;
     player = slideMove(player, v, (q) => RoomLayout.walkable(q.dx, q.dy));
     final (h, pos) = facingOf(dir);
     facing = h ? (pos ? Facing.right : Facing.left) : (pos ? Facing.front : Facing.back);

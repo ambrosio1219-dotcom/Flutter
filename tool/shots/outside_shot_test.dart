@@ -108,7 +108,7 @@ void main() {
     Future<void> walkToSpot(String id) async {
       final spot = townSpots().firstWhere((x) => x.id == id);
       state.town!.walkTo(spot.stand, spot: id);
-      for (var i = 0; i < 300 && state.town != null && state.town!.walking; i++) {
+      for (var i = 0; i < 900 && state.town != null && state.town!.walking; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       await wait(1.2);
@@ -160,23 +160,28 @@ void main() {
     state.clock = 14 * 60.0;
     await walkToSpot('music');
     await shoot(tester, key, 'out_music');
-    await tester.ensureVisible(find.textContaining('밖으로 나가기'));
-    await wait(.3);
-    await tester.tap(find.textContaining('밖으로 나가기'));
+    state.closePanelForTest();
     await wait(1);
     // 회사 (선배 추천으로 열림)
     p.flags.add('referral');
     await goTo('office');
+    if (find.text('▶ 고마워').evaluate().isNotEmpty) {
+      await dismiss();
+      await wait(1);
+    }
     await tester.tap(find.text('▶ 인턴 근무'));
     await wait(.5);
     await shoot(tester, key, 'out_office');
-    await tester.tap(find.textContaining('밖으로 나가기'));
+    state.closePanelForTest();
     await wait(1);
-    // 집으로 걸어 들어오면 이야기가 열린다
+    if (find.text('▶ 고마워').evaluate().isNotEmpty) await shoot(tester, key, 'out_story_minji');
+    await dismiss();
+    state.town!.arrivedAt = null;
+    state.town!.goingTo = null;
     await walkToSpot('home');
     await wait(1.5);
     expect(state.town, isNull);
-    await shoot(tester, key, 'out_story_minji');
+    if (find.text('▶ 고마워').evaluate().isNotEmpty) await shoot(tester, key, 'out_story_minji');
     await dismiss();
     // 모니터: 친구, 팀플
     state.clock = 13 * 60.0;

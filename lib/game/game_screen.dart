@@ -214,6 +214,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 조이스틱 입력 (화면 방향, 길이 0~1).
   Offset _pad = Offset.zero;
 
+  /// 뛰기 버튼 (기본은 걷기).
+  bool _running = false;
+
   /// 조이스틱으로 움직일 수 있는 때.
   bool get _canSteer =>
       started &&
@@ -246,6 +249,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     if (v.distance >= .18 && menuFor != null) setState(() => menuFor = null);
     world.stick = town == null ? v : Offset.zero;
     town?.stick = v;
+    final k = HardwareKeyboard.instance.logicalKeysPressed;
+    final run = _running || k.contains(LogicalKeyboardKey.shiftLeft) || k.contains(LogicalKeyboardKey.shiftRight);
+    world.run = run;
+    town?.run = run;
   }
 
   /// 물건 앞에 섰을 때 버튼에 쓰는 말.
@@ -327,15 +334,35 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           final sp = nearSpot();
           final h = sp == null ? nearHotspot() : null;
           final label = sp != null
-              ? (sp.id == 'home' ? '집에 들어가기' : (sp.id == 'park' ? '벤치에 앉기' : '${sp.label} 들어가기'))
+              ? (switch (sp.id) {
+                  'home' => '집에 들어가기',
+                  'park' => '벤치에 앉기',
+                  'bus' => '버스 타기',
+                  _ => '${sp.label} 들어가기',
+                })
               : (h != null ? (_actLabels[h.id] ?? '${h.label} 살펴보기') : null);
           return Stack(
             children: [
               Positioned(left: 14, bottom: 26, child: Joystick(onChange: (v) => _pad = v)),
+              Positioned(
+                right: 14,
+                bottom: 18,
+                child: Semantics(
+                  button: true,
+                  toggled: _running,
+                  label: '뛰기',
+                  child: PixelButton(
+                    label: _running ? '뛰는 중' : '뛰기',
+                    size: 11,
+                    fill: _running ? Pal.green : Pal.paperDark,
+                    onTap: () => setState(() => _running = !_running),
+                  ),
+                ),
+              ),
               if (label != null)
                 Positioned(
                   right: 14,
-                  bottom: 52,
+                  bottom: 62,
                   child: Semantics(
                     button: true,
                     label: label,
@@ -1283,7 +1310,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       setState(() => town = TownWalk(start: buildings.first.door));
       final tw = town!;
       tw.facing = Facing.front;
-      tw.walkTo(Town.center(2, 5));
+      tw.walkTo(Town.center(3, 6));
       _say(clock >= 21 * 60 ? '밤 공기가 차가워요. 우산을 꼭 쥐었어요.' : '우산을 펴고 나왔어요. 어디로 갈까?');
     });
   }
@@ -1292,6 +1319,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _arriveTown(String id) {
     if (id == 'home') {
       _enterHome();
+      return;
+    }
+    if (id == 'bus') {
+      _say('버스 노선은 곧 열려요. 대학가·번화가·IT 단지로 갈 수 있게 준비 중이에요.');
       return;
     }
     final placeId = id == 'park' ? 'park' : buildings.firstWhere((b) => b.id == id).place!;
