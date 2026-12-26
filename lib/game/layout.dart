@@ -114,7 +114,7 @@ class PathFinder {
         ? a
         : Iso.tileAt(RoomLayout.clampToFloor(from));
     final cells = isoPath(RoomLayout.plan, start, b);
-    if (cells.isEmpty) return [to];
+    if (cells.isEmpty) return []; // 갈 수 없는 곳: 벽이나 가구를 뚫고 가지 않는다
     final pts = [for (final (x, y) in cells) Iso.center(x, y)];
     pts[pts.length - 1] = to;
     return pts;

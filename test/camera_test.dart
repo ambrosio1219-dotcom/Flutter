@@ -12,10 +12,9 @@ void main() {
       final cam = Camera()..focus = h.id;
       cam.snap();
       final v = cam.visible;
-      expect(v.left, greaterThanOrEqualTo(0));
-      expect(v.top, greaterThanOrEqualTo(0));
-      expect(v.right, lessThanOrEqualTo(RoomLayout.width + .001));
-      expect(v.bottom, lessThanOrEqualTo(RoomLayout.height + .001));
+      final area = Iso.bounds.inflate(18.001);
+      expect(v.left, greaterThanOrEqualTo(area.left));
+      expect(v.right, lessThanOrEqualTo(area.right));
       expect(v.contains(h.tap.center), isTrue, reason: '${h.id} 물건이 화면 밖');
       expect(v.contains(h.stand), isTrue, reason: '${h.id} 서는 자리가 화면 밖');
       // 다가간 화면에서도 바닥 한 곳은 눌러서 돌아올 수 있어야 한다
@@ -121,5 +120,13 @@ void main() {
     expect(r.arrowsAlways, isFalse);
     expect(r.daySpeed, 1.5);
     expect(Settings.decode('망가진 값').sfx, Settings().sfx);
+  });
+
+  test('가구 꾸밀 때는 넓어진 방 전체가 한 화면에 들어온다', () {
+    final cam = Camera()..overview = true;
+    cam.snap();
+    final v = cam.visible;
+    expect(v.left, lessThanOrEqualTo(Iso.bounds.left));
+    expect(v.right, greaterThanOrEqualTo(Iso.bounds.right));
   });
 }

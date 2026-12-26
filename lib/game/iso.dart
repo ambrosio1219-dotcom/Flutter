@@ -8,13 +8,13 @@ import 'dart:ui';
 /// gy 는 왼쪽 아래로 늘어난다. 맨 위 꼭짓점 (0,0) 쪽 두 변에 벽이 선다.
 /// 왼쪽 벽은 gx = 0 변, 오른쪽 벽은 gy = 0 변이다.
 class Iso {
-  static const int cols = 8; // gx
-  static const int rows = 8; // gy
+  static const int cols = 10; // gx
+  static const int rows = 10; // gy
   static const double hw = 22; // 칸 가로 반
   static const double hh = 11; // 칸 세로 반
   static const double wallH = 104;
   static const double ox = 180; // (0,0) 꼭짓점 x
-  static const double oy = 344; // (0,0) 꼭짓점 y
+  static const double oy = 318; // (0,0) 꼭짓점 y
 
   static Offset p(double gx, double gy, [double z = 0]) => Offset(ox + (gx - gy) * hw, oy + (gx + gy) * hh - z);
 
@@ -46,7 +46,18 @@ class Iso {
 
 /// 놓을 수 있는 가구 종류.
 class FurnitureDef {
-  const FurnitureDef(this.id, this.name, this.w, this.d, this.h, {this.hotspot, this.label, this.solid = true});
+  const FurnitureDef(
+    this.id,
+    this.name,
+    this.w,
+    this.d,
+    this.h, {
+    this.hotspot,
+    this.label,
+    this.solid = true,
+    this.hitInset = 0,
+    this.hitHeight,
+  });
   final String id;
   final String name;
 
@@ -62,18 +73,24 @@ class FurnitureDef {
 
   /// 사람이 지나갈 수 없는지.
   final bool solid;
+
+  /// 누르는 영역: 바닥 칸에서 안쪽으로 줄이는 비율(가는 물건일수록 크다)과 높이.
+  /// 그림보다 넓게 잡으면 옆 바닥을 눌러도 물건 쪽으로 걸어가 버린다.
+  final double hitInset;
+  final double? hitHeight;
+  double get hitH => hitHeight ?? h;
 }
 
 const furnitureDefs = <FurnitureDef>[
   FurnitureDef('desk', '책상', 2, 1, 46, hotspot: 'desk', label: '책상'),
-  FurnitureDef('guitar', '기타 스탠드', 1, 1, 56, hotspot: 'guitar', label: '기타'),
+  FurnitureDef('guitar', '기타 스탠드', 1, 1, 56, hotspot: 'guitar', label: '기타', hitInset: .22),
   FurnitureDef('shelf', '책장', 2, 1, 84, hotspot: 'shelf', label: '책장'),
   FurnitureDef('coffee', '조리대', 2, 1, 50, hotspot: 'coffee', label: '커피 머신'),
-  FurnitureDef('bed', '침대', 2, 3, 26, hotspot: 'bed', label: '침대'),
-  FurnitureDef('radio', '협탁', 1, 1, 34, hotspot: 'radio', label: '라디오'),
-  FurnitureDef('lamp', '스탠드', 1, 1, 70, hotspot: 'lamp', label: '스탠드'),
-  FurnitureDef('plant', '화분', 1, 1, 52, hotspot: 'plant', label: '화분'),
-  FurnitureDef('catbed', '고양이 방석', 1, 1, 22, hotspot: 'cat', label: '고양이'),
+  FurnitureDef('bed', '침대', 2, 3, 26, hotspot: 'bed', label: '침대', hitHeight: 20),
+  FurnitureDef('radio', '협탁', 1, 1, 34, hotspot: 'radio', label: '라디오', hitInset: .14, hitHeight: 30),
+  FurnitureDef('lamp', '스탠드', 1, 1, 70, hotspot: 'lamp', label: '스탠드', hitInset: .28),
+  FurnitureDef('plant', '화분', 1, 1, 52, hotspot: 'plant', label: '화분', hitInset: .2, hitHeight: 46),
+  FurnitureDef('catbed', '고양이 방석', 1, 1, 22, hotspot: 'cat', label: '고양이', hitInset: .08, hitHeight: 17),
   FurnitureDef('basket', '빨래 바구니', 1, 1, 24),
   FurnitureDef('rug', '러그', 3, 2, 1, solid: false),
 ];
@@ -116,9 +133,9 @@ class WallFeature {
   final int standX, standY;
 }
 
-const windowFeature = WallFeature('window', '창문', 1.2, 3.2, 34, 88, 0, 2);
-const bathFeature = WallFeature('bath', '욕실', 3.95, 5.25, 0, 72, 0, 4);
-const doorFeature = WallFeature('door', '현관', 5.7, 7.3, 0, 74, 0, 6);
+const windowFeature = WallFeature('window', '창문', 1.4, 3.6, 34, 88, 0, 2);
+const bathFeature = WallFeature('bath', '욕실', 4.7, 6.0, 0, 72, 0, 5);
+const doorFeature = WallFeature('door', '현관', 7.5, 9.1, 0, 74, 0, 8);
 
 /// 방 안 가구 배치. 저장할 때는 [toJson]으로 칸만 남긴다.
 class RoomPlan {
@@ -130,19 +147,34 @@ class RoomPlan {
   static const defaults = <String, Placement>{
     'desk': Placement(1, 0, 0),
     'guitar': Placement(3, 0, 0),
-    'shelf': Placement(4, 0, 0),
-    'coffee': Placement(6, 0, 0),
+    'shelf': Placement(5, 0, 0),
+    'coffee': Placement(8, 0, 0),
     'basket': Placement(0, 0, 0),
-    'bed': Placement(3, 6, 1),
-    'lamp': Placement(7, 1, 0),
-    'radio': Placement(7, 3, 0),
-    'plant': Placement(7, 6, 0),
-    'catbed': Placement(4, 4, 0),
-    'rug': Placement(1, 3, 0),
+    'bed': Placement(5, 8, 1),
+    'lamp': Placement(9, 1, 0),
+    'radio': Placement(9, 4, 0),
+    'plant': Placement(9, 8, 0),
+    'catbed': Placement(5, 5, 0),
+    'rug': Placement(2, 4, 0),
+  };
+
+  /// 방이 8x8 이던 때의 처음 배치. 예전 저장에서 안 옮긴 가구는 새 자리로 옮겨 준다.
+  static const oldDefaults = <String, (int, int, int)>{
+    'desk': (1, 0, 0),
+    'guitar': (3, 0, 0),
+    'shelf': (4, 0, 0),
+    'coffee': (6, 0, 0),
+    'basket': (0, 0, 0),
+    'bed': (3, 6, 1),
+    'lamp': (7, 1, 0),
+    'radio': (7, 3, 0),
+    'plant': (7, 6, 0),
+    'catbed': (4, 4, 0),
+    'rug': (1, 3, 0),
   };
 
   /// 산 소품(1칸짜리)이 처음 놓일 후보 자리.
-  static const decorHomes = <(int, int)>[(5, 2), (2, 2), (6, 4), (1, 5), (2, 4), (5, 4), (3, 2), (6, 7)];
+  static const decorHomes = <(int, int)>[(6, 2), (2, 2), (7, 5), (1, 6), (3, 6), (7, 3), (4, 2), (8, 7)];
 
   static (int, int) sizeOf(FurnitureDef f, int rot) => rot == 0 ? (f.w, f.d) : (f.d, f.w);
 
@@ -349,8 +381,9 @@ class RoomPlan {
     final pl = placements[id]!;
     final f = defOf(id);
     final (sw, sd) = sizeOf(f, pl.rot);
-    final x0 = pl.gx.toDouble(), y0 = pl.gy.toDouble(), x1 = x0 + sw, y1 = y0 + sd;
-    final h = f.h + 4;
+    final ins = f.hitInset;
+    final x0 = pl.gx + ins, y0 = pl.gy + ins, x1 = pl.gx + sw - ins, y1 = pl.gy + sd - ins;
+    final h = f.hitH + 4;
     var pts = [Iso.p(x0, y1), Iso.p(x1, y1), Iso.p(x1, y0), Iso.p(x1, y0, h), Iso.p(x0, y0, h), Iso.p(x0, y1, h)];
     // 옆 가구와 맞닿은 테두리에서 서로 겹치지 않게 조금 안으로 줄인다.
     final mid = pts.reduce((a, b) => a + b) / pts.length.toDouble();
@@ -369,7 +402,7 @@ class RoomPlan {
     return (pl.gx + sw + pl.gy + sd).toDouble();
   }
 
-  Map<String, List<int>> toJson() => {for (final e in placements.entries) e.key: e.value.toJson()};
+  Map<String, Object> toJson() => {'v': 2, for (final e in placements.entries) e.key: e.value.toJson()};
 
   /// 저장된 배치를 불러온다. 빠졌거나 잘못된 가구는 처음 자리로.
   static RoomPlan fromJson(Object? j) {
@@ -380,7 +413,10 @@ class RoomPlan {
       final id = e.key as String;
       if (!id.startsWith('decor:') && furnitureById(id) == null) continue;
       final pl = Placement.fromJson(e.value);
-      if (pl != null) loaded[id] = pl;
+      if (pl == null) continue;
+      final old = oldDefaults[id];
+      if (j['v'] == null && old != null && (pl.gx, pl.gy, pl.rot) == old) continue; // 안 옮긴 가구는 새 처음 자리로
+      loaded[id] = pl;
     }
     final merged = {...defaults, ...loaded};
     // 불러온 배치가 규칙에 안 맞으면(예전 판 등) 처음 배치로 돌아간다.

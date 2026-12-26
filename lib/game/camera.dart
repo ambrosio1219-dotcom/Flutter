@@ -57,7 +57,7 @@ class Camera {
   CamView get target {
     final v = focus == null || !enabled ? null : camViewFor(focus!);
     if (v != null) return v;
-    if (overview) return CamView(Iso.bounds.center, 1);
+    if (overview) return CamView(Iso.bounds.center, overviewZoom);
     return CamView(follow + const Offset(0, -24), baseZoom);
   }
 
@@ -83,11 +83,14 @@ class Camera {
     center = t.center;
   }
 
+  /// 가구 꾸밀 때 방 전체가 한눈에 들어오는 배율.
+  static double get overviewZoom => min(1.0, RoomLayout.width / (Iso.bounds.width + 16));
+
   /// 화면에 보이는 방의 영역. 방 밖이 보이지 않게 가장자리에서 멈춘다.
   Rect get visible {
     final w = RoomLayout.width / zoom, h = RoomLayout.height / zoom;
     // 방 밖의 빈 곳이 너무 보이지 않게, 방(조금 여유를 둔) 안에서 멈춘다. 방보다 넓게 보이면 가운데로.
-    final area = Iso.bounds.inflate(18).intersect(const Rect.fromLTWH(0, 0, RoomLayout.width, RoomLayout.height));
+    final area = Iso.bounds.inflate(18);
     double fit(double c, double size, double lo, double hi) {
       if (size >= hi - lo) return (lo + hi) / 2 - size / 2;
       return (c - size / 2).clamp(lo, hi - size);

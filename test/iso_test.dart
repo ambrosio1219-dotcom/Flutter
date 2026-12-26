@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/iso.dart';
+import 'package:dev_life/game/layout.dart';
 
 void main() {
   test('처음 배치는 규칙에 맞고, 모든 물건 앞까지 걸어갈 수 있다', () {
@@ -19,7 +20,7 @@ void main() {
   test('가구는 다른 가구와 겹치거나 현관 길을 막는 자리에 못 둔다', () {
     final plan = RoomPlan();
     expect(plan.place('plant', const Placement(1, 0, 0)), isFalse, reason: '책상과 겹침');
-    expect(plan.place('plant', const Placement(0, 6, 0)), isFalse, reason: '현관 앞자리');
+    expect(plan.place('plant', const Placement(0, 8, 0)), isFalse, reason: '현관 앞자리');
     expect(plan.place('plant', const Placement(-1, 3, 0)), isFalse, reason: '방 밖');
     expect(plan.place('plant', const Placement(5, 2, 0)), isTrue);
     expect(plan.placements['plant'], const Placement(5, 2, 0));
@@ -48,7 +49,7 @@ void main() {
     final back = RoomPlan.fromJson(plan.toJson());
     expect(back.placements, plan.placements);
     final broken = RoomPlan.fromJson({
-      'desk': [0, 6, 0], // 현관을 막음
+      'desk': [0, 8, 0], // 현관을 막음
       'decor:books': [2, 2, 0],
     });
     expect(broken.placements['desk'], RoomPlan.defaults['desk']);
@@ -63,5 +64,35 @@ void main() {
     for (final (x, y) in path) {
       expect(plan.isBlocked(x, y), isFalse);
     }
+  });
+
+  test('예전 8칸 방 저장: 안 옮긴 가구는 넓은 방의 새 자리로, 옮긴 가구는 그대로', () {
+    final old = RoomPlan.fromJson({
+      'desk': [1, 0, 0],
+      'bed': [3, 6, 1],
+      'plant': [2, 1, 0], // 직접 옮긴 자리
+    });
+    expect(old.placements['bed'], RoomPlan.defaults['bed']);
+    expect(old.placements['plant'], const Placement(2, 1, 0));
+  });
+
+  test('바닥 빈 칸 가운데를 누르면 그 칸으로 걷고, 가구는 그림 위를 눌러야 눌린다', () {
+    final plan = RoomPlan();
+    RoomLayout.setPlan(plan);
+    var floorTaps = 0, stolen = 0;
+    for (var y = 0; y < Iso.rows; y++) {
+      for (var x = 0; x < Iso.cols; x++) {
+        if (plan.isBlocked(x, y)) continue;
+        floorTaps++;
+        if (hotspotAt(Iso.center(x, y)) != null) stolen++;
+      }
+    }
+    // 키 큰 가구 바로 뒤 몇 칸만 가려진다
+    expect(stolen, lessThanOrEqualTo(floorTaps ~/ 10));
+    // 가는 물건(스탠드) 옆 바닥은 스탠드로 안 간다
+    final lamp = plan.placements['lamp']!;
+    expect(hotspotAt(Iso.center(lamp.gx, lamp.gy + 1))?.id, isNot('lamp'));
+    // 물건 그림 위를 누르면 그 물건
+    expect(hotspotAt(Iso.p(lamp.gx + .5, lamp.gy + .5, 40))?.id, 'lamp');
   });
 }

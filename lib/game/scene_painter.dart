@@ -621,17 +621,17 @@ class ScenePainter extends CustomPainter {
 
   // ───────── 빛 ─────────
 
+  // 방이 화면보다 넓어서, 색 입히기는 방 전체(여유 포함)에 한다.
+  static final Rect _tintArea = Iso.bounds.inflate(400);
+
   void _tint(Canvas c, double light) {
     final dark = 1 - light;
     if (dark <= 0.01) {
       // 비 오는 낮의 은은한 푸른 기운
-      c.drawRect(Offset.zero & const Size(360, 720), Paint()..color = const Color(0x0f4060a0));
+      c.drawRect(_tintArea, Paint()..color = const Color(0x0f4060a0));
       return;
     }
-    c.drawRect(
-      Offset.zero & const Size(360, 720),
-      Paint()..color = const Color(0xff141836).withValues(alpha: .52 * dark + .06),
-    );
+    c.drawRect(_tintArea, Paint()..color = const Color(0xff141836).withValues(alpha: .52 * dark + .06));
   }
 
   void _glow(Canvas c, Offset at, double radius, Color color, double strength) {
@@ -664,12 +664,12 @@ class ScenePainter extends CustomPainter {
     _glow(c, IsoPainter.glassRect.center + const Offset(30, 30), 110, const Color(0xffbcd0ff), .16 * light);
     // 화면이 너무 다 보이지 않게 가장자리를 살짝 어둡게
     final vignette = ui.Gradient.radial(
-      const Offset(180, 380),
-      420,
+      Iso.bounds.center + const Offset(0, 40),
+      440,
       [const Color(0x00000000), const Color(0x00000000), const Color(0x55000000)],
       [0, .6, 1],
     );
-    c.drawRect(Offset.zero & const Size(360, 720), Paint()..shader = vignette);
+    c.drawRect(_tintArea, Paint()..shader = vignette);
   }
 
   // ───────── 효과 ─────────
