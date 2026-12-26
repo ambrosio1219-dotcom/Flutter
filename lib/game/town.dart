@@ -197,6 +197,9 @@ class TownWalk {
   static const double zoom = 1.35;
   static const double screenW = 720, screenH = 360;
 
+  /// 동네에서 사람 그림 크기 (집 안 = 1). 건물·길과 비율을 맞춘다.
+  static const double playerScale = .5;
+
   final passers = <Passerby>[
     Passerby(Town.center(6, 0), Town.center(6, 13), .12, const Color(0xffe58a9a), 0),
     Passerby(Town.center(0, 7), Town.center(13, 7), .09, const Color(0xff7fd1b9), 2),
@@ -315,7 +318,7 @@ class TownWalk {
       }
     }
     if (mag < .18) steering = false;
-    cam = Offset.lerp(cam, player + const Offset(0, -30), 1 - exp(-dt * 4))!;
+    cam = Offset.lerp(cam, player + const Offset(0, -16), 1 - exp(-dt * 4))!;
     return walked;
   }
 

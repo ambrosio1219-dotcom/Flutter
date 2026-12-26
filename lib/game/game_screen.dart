@@ -2430,7 +2430,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                     ? (furniturePoint(RoomLayout.plan, 'bed', 1, .5, 26) ?? world.player)
                     : world.player,
               );
-        final headroom = 66 * (town != null ? TownWalk.zoom : world.cam.zoom);
+        final headroom = town != null ? 40 * TownWalk.zoom : 66 * world.cam.zoom;
         const w = 196.0;
         final left = (anchor.dx - w / 2).clamp(6.0, RoomLayout.width - w - 6);
         final bottom = RoomLayout.height - anchor.dy + headroom;

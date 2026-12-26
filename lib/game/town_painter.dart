@@ -81,7 +81,7 @@ class TownPainter extends CustomPainter {
     final pd = _depthOf(walk.player);
     final spots = {for (final sp in townSpots()) sp.id: sp};
     for (final b in buildings) {
-      final hides = b.depth > pd && (spots[b.id]?.shape.contains(walk.player + const Offset(0, -14)) ?? false);
+      final hides = b.depth > pd && (spots[b.id]?.shape.contains(walk.player + const Offset(0, -8)) ?? false);
       draws.add((
         b.depth,
         () {
@@ -300,12 +300,14 @@ class TownPainter extends CustomPainter {
     if (src == null) return;
     final sheet = mine != null ? art.playerSheet! : art.sheet;
     final feet = walk.player + Offset(0, (walk.walking || walk.steering) && walk.walkPhase.floor().isOdd ? -1 : 0);
-    c.drawRect(Rect.fromLTWH(feet.dx - 9, feet.dy - 2, 18, 3), Paint()..color = const Color(0x33201010));
+    // 동네에서는 건물·길·지나가는 사람과 맞게 집 안의 절반 크기로 그린다.
+    const k = TownWalk.playerScale;
+    c.drawRect(Rect.fromLTWH(feet.dx - 5, feet.dy - 1, 10, 2), Paint()..color = const Color(0x33201010));
     final dst = Rect.fromLTWH(
-      (feet.dx - src.width / 2).roundToDouble(),
-      (feet.dy - src.height).roundToDouble(),
-      src.width,
-      src.height,
+      (feet.dx - src.width * k / 2).roundToDouble(),
+      (feet.dy - src.height * k).roundToDouble(),
+      src.width * k,
+      src.height * k,
     );
     final paint = Paint()
       ..filterQuality = FilterQuality.none
@@ -320,10 +322,10 @@ class TownPainter extends CustomPainter {
       c.drawImageRect(sheet, src, dst, paint);
     }
     // 우산 (밖에서는 늘 비가 온다)
-    final top = dst.top - 6;
-    c.drawRect(Rect.fromLTWH(feet.dx - 13, top, 26, 4), _p(const Color(0xff7fb5c8)));
-    c.drawRect(Rect.fromLTWH(feet.dx - 9, top - 2, 18, 2), _p(const Color(0xff7fb5c8)));
-    c.drawRect(Rect.fromLTWH(feet.dx + 6, top + 4, 1, 14), _p(const Color(0xff2a2a34)));
+    final top = dst.top - 4;
+    c.drawRect(Rect.fromLTWH(feet.dx - 9, top, 18, 3), _p(const Color(0xff7fb5c8)));
+    c.drawRect(Rect.fromLTWH(feet.dx - 6, top - 2, 12, 2), _p(const Color(0xff7fb5c8)));
+    c.drawRect(Rect.fromLTWH(feet.dx + 4, top + 3, 1, 9), _p(const Color(0xff2a2a34)));
   }
 
   void _rain(Canvas c, Rect v) {
