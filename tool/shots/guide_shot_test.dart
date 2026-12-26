@@ -10,11 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
 import 'package:dev_life/game/iso.dart';
-import 'package:dev_life/game/town.dart';
-import 'package:dev_life/game/layout.dart';
-import 'package:dev_life/game/people.dart';
 import 'package:dev_life/model/progress.dart';
-import 'package:dev_life/ui/ide.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> loadFonts() async {
