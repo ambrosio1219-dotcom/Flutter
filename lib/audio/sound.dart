@@ -32,7 +32,10 @@ class Sound {
   double rainLevel = .5;
 
   /// 빗소리 실제 크기. 낮잠 때는 따로 낮춘다.
-  double get _rainBase => .44 * rainLevel;
+  /// 지금 날씨의 비 세기 (0이면 빗소리 없음).
+  double weather = 1;
+
+  double get _rainBase => .44 * rainLevel * weather;
 
   /// 첫 터치 때 부른다 (웹은 사용자가 누른 뒤에만 소리를 낼 수 있다).
   Future<void> start() async {

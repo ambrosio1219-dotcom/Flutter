@@ -10,6 +10,7 @@ import 'hero_painter.dart';
 import 'iso_painter.dart';
 import 'layout.dart';
 import 'decor.dart';
+import 'weather.dart';
 import 'world.dart';
 
 /// 방 한 장면을 가로 720 x 360 가상 픽셀에 그린다.
@@ -373,7 +374,7 @@ class ScenePainter extends CustomPainter {
     // 비
     final rain = Paint()..color = Color.lerp(const Color(0x88b9c8ff), const Color(0x99ffffff), light)!;
     final t = world.t;
-    final drops = (70 * k * k / 1.6).round();
+    final drops = (45 * k * k / 1.6 * rainNow).round();
     for (var i = 0; i < drops; i++) {
       final sx = (i * 53.7) % g.width;
       final speed = (150 + (i % 7) * 18) * (k > 1.5 ? 1.9 : 1);
@@ -383,7 +384,7 @@ class ScenePainter extends CustomPainter {
     }
     // 유리에 맺힌 물방울
     final drop = Paint()..color = const Color(0x55ffffff);
-    final beads = k > 1.5 ? 26 : 9;
+    final beads = rainNow <= 0 ? 0 : (k > 1.5 ? 16 : 6);
     final bs = k > 1.5 ? 3.0 : 2.0;
     for (var i = 0; i < beads; i++) {
       final x = g.left + 6 + (i * 37.0) % (g.width - 12);

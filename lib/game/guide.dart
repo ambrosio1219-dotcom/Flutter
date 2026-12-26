@@ -207,7 +207,7 @@ const guideSteps = <GuideStep>[
   GuideStep(
     'home',
     '날씨',
-    '빗줄기가 굵어져요',
+    '해가 기울어요',
     '오늘은 이만 들어갈까요? 집 문 앞에 서면 들어갈 수 있어요.',
     '집으로 돌아가기',
     ['home'],

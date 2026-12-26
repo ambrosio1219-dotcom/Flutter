@@ -38,6 +38,7 @@ import 'scene_painter.dart';
 import 'survival.dart';
 import 'town.dart';
 import 'town_painter.dart';
+import 'weather.dart';
 import 'world.dart';
 
 enum Panel { none, desk, problem, concept, notebook, summary, settings, event, ending, place, guitar }
@@ -130,6 +131,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 눈꺼풀: 0 감음, 1 뜸.
   double _lids = 0;
+
+  double _weatherIn = 0;
 
   /// 장면 픽셀 판의 촘촘함 (가상 좌표 1당 픽셀 수).
   double _pixDensity = 1.5;
@@ -456,6 +459,17 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
     _guideTick(dt);
     _introTick(dt);
+    // 날씨: 1초마다 비 세기를 맞춘다
+    _weatherIn -= dt;
+    if (_weatherIn <= 0) {
+      _weatherIn = 1;
+      final r = started ? Weather.rainAt(p.day, clock) : .6;
+      if ((r - rainNow).abs() > .01 || (r == 0) != (rainNow == 0)) {
+        rainNow = r;
+        Sound.i.weather = r == 0 ? 0 : (.4 + r * .8);
+        Sound.i.setRainVolume(world.pose == Pose.sleep ? 1.6 : 1);
+      }
+    }
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
         clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
@@ -1744,7 +1758,12 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       final tw = town!;
       tw.facing = Facing.front;
       tw.walkTo(Town.center(3, 6));
-      _say(clock >= 21 * 60 ? '밤 공기가 차가워요. 우산을 꼭 쥐었어요.' : '우산을 펴고 나왔어요. 어디로 갈까?');
+      final wet = Weather.rainAt(p.day, clock) > 0;
+      _say(
+        wet
+            ? (clock >= 21 * 60 ? '밤 공기가 차가워요. 우산을 꼭 쥐었어요.' : '우산을 펴고 나왔어요. 어디로 갈까?')
+            : (clock >= 21 * 60 ? '밤 공기가 선선해요. 별이 몇 개 보여요.' : '비가 그친 동네. 공기가 맑아요. 어디로 갈까?'),
+      );
     });
   }
 

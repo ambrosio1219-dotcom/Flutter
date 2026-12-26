@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'town.dart';
+import 'weather.dart';
 import 'hero_painter.dart';
 import 'iso_painter.dart' show IsoPen;
 import 'guitar.dart';
@@ -482,6 +483,13 @@ class TownPainter extends CustomPainter {
     c.drawRect(Rect.fromLTWH(pos.dx - 3, pos.dy - 16 + bob, 6, 12), _p(const Color(0xff3a3a4a)));
     c.drawRect(Rect.fromLTWH(pos.dx - 3, pos.dy - 4, 2, 4), _p(const Color(0xff2a2a34)));
     c.drawRect(Rect.fromLTWH(pos.dx + 1, pos.dy - 4, 2, 4), _p(const Color(0xff2a2a34)));
+    if (rainNow <= 0) {
+      // 비가 안 오면 우산 없이: 머리와 색 있는 윗옷
+      c.drawRect(Rect.fromLTWH(pos.dx - 3, pos.dy - 16 + bob, 6, 7), _p(pb.color));
+      c.drawRect(Rect.fromLTWH(pos.dx - 2.5, pos.dy - 21 + bob, 5, 5), _p(const Color(0xffe8c0a0)));
+      c.drawRect(Rect.fromLTWH(pos.dx - 2.5, pos.dy - 22 + bob, 5, 2), _p(const Color(0xff2a2230)));
+      return;
+    }
     // 우산
     c.drawRect(Rect.fromLTWH(pos.dx - 9, pos.dy - 24 + bob, 18, 4), _p(pb.color));
     c.drawRect(Rect.fromLTWH(pos.dx - 6, pos.dy - 26 + bob, 12, 2), _p(pb.color));
@@ -503,7 +511,7 @@ class TownPainter extends CustomPainter {
         scale: k,
         onePx: _onePx / k,
       );
-      if (!district.indoor) _umbrella(c, walk.player, 62 * k);
+      if (!district.indoor && rainNow > 0) _umbrella(c, walk.player, 62 * k);
       return;
     }
     final f = walk.frame();
@@ -547,8 +555,8 @@ class TownPainter extends CustomPainter {
     } else {
       c.drawImageRect(sheet, src, dst, paint);
     }
-    // 우산 (밖에서는 늘 비가 온다, 안에서는 접는다)
-    if (district.indoor) return;
+    // 우산 (비 올 때만, 안에서는 접는다)
+    if (district.indoor || rainNow <= 0) return;
     _umbrella(c, feet, dst.height);
   }
 
@@ -562,7 +570,8 @@ class TownPainter extends CustomPainter {
 
   void _rain(Canvas c, Rect v) {
     final paint = _p(const Color(0x66c8d4ff));
-    for (var i = 0; i < 160; i++) {
+    final n = (90 * rainNow).round();
+    for (var i = 0; i < n; i++) {
       final x = v.left + (i * 37.3) % v.width;
       final y = v.top + ((i * 91.7) + walk.t * (220 + (i % 5) * 20)) % (v.height + 20) - 10;
       c.drawRect(Rect.fromLTWH((x - (y - v.top) * .12).roundToDouble(), y.roundToDouble(), 1, 4), paint);
