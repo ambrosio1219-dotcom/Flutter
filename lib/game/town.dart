@@ -2,6 +2,8 @@ import 'dart:collection';
 import 'dart:math';
 import 'dart:ui';
 
+import 'iso.dart' show slideMove, facingOf;
+
 import 'layout.dart' show Facing;
 
 /// 집 밖 동네. 방과 같은 크기의 비스듬한 칸이지만 훨씬 넓고, 사람을 따라 화면이 움직인다.
@@ -173,11 +175,22 @@ class TownWalk {
   List<Offset> path = [];
   Facing facing = Facing.front;
   bool walking = false;
+
+  /// 조이스틱으로 걷는 중인지 (걷는 그림을 보여 준다).
+  bool steering = false;
   double walkPhase = 0;
   double t = 0;
   String? goingTo;
   String? arrivedAt;
   static const double speed = 70;
+
+  /// 조이스틱 입력 (화면 방향, 길이 0~1).
+  Offset stick = Offset.zero;
+
+  bool _free(Offset q) {
+    final (x, y) = Town.tileAt(q);
+    return !townBlocked(x, y);
+  }
 
   /// 화면 가운데 (사람을 따라간다).
   Offset cam = Town.center(2, 5);
@@ -253,7 +266,21 @@ class TownWalk {
       pb.t += dt;
     }
     var walked = 0.0;
-    if (walking) {
+    final mag = stick.distance;
+    if (mag >= .18) {
+      // 조이스틱으로 직접 걷는다
+      path = [];
+      goingTo = null;
+      walking = false;
+      final dir = stick / mag;
+      final before = player;
+      player = slideMove(player, dir * speed * 1.15 * min(1.0, mag) * dt, _free, hw: Town.hw, hh: Town.hh);
+      walked = (player - before).distance;
+      final (h, pos) = facingOf(dir);
+      facing = h ? (pos ? Facing.right : Facing.left) : (pos ? Facing.front : Facing.back);
+      steering = true;
+      walkPhase += dt * 8 * min(1.0, mag + .3);
+    } else if (walking) {
       var move = speed * dt;
       while (move > 0 && path.isNotEmpty) {
         final next = path.first;
@@ -286,6 +313,7 @@ class TownWalk {
         }
       }
     }
+    if (mag < .18) steering = false;
     cam = Offset.lerp(cam, player + const Offset(0, -30), 1 - exp(-dt * 4))!;
     return walked;
   }
@@ -308,7 +336,7 @@ class TownWalk {
   /// 걸을 때 그림 이름과 좌우 반전.
   (String, bool) frame() {
     final breathe = (t * 1.3).floor().isEven;
-    if (walking) {
+    if (walking || steering) {
       final i = walkPhase.floor() % 4;
       if (facing == Facing.left || facing == Facing.right) return ('walk$i', facing == Facing.left);
       if (facing == Facing.back) return (i.isEven ? 'back0' : 'back1', false);

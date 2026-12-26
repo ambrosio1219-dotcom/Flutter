@@ -142,6 +142,36 @@ class World {
 
   static const double speed = 62; // 초당 픽셀
 
+  /// 조이스틱 입력 (화면 방향, 길이 0~1). 손을 떼면 0.
+  Offset stick = Offset.zero;
+  bool _steering = false;
+
+  /// 조이스틱으로 직접 걷는다. 움직였으면 true.
+  bool _steer(double dt) {
+    final mag = stick.distance;
+    if (mag < .18 || decorating || doodling || inPov) {
+      if (_steering) {
+        _steering = false;
+        if (pose == Pose.walk && path.isEmpty) pose = Pose.idle;
+      }
+      return false;
+    }
+    if (pose == Pose.sleep || pose == Pose.out) return false;
+    if (pose == Pose.desk || pose == Pose.guitar || pose == Pose.look) standUp();
+    _steering = true;
+    path = [];
+    goingTo = null;
+    cam.focus = null;
+    final dir = stick / mag;
+    final v = dir * speed * 1.15 * min(1.0, mag) * dt;
+    player = slideMove(player, v, (q) => RoomLayout.walkable(q.dx, q.dy));
+    final (h, pos) = facingOf(dir);
+    facing = h ? (pos ? Facing.right : Facing.left) : (pos ? Facing.front : Facing.back);
+    pose = Pose.walk;
+    walkPhase += dt * 8 * min(1.0, mag + .3);
+    return true;
+  }
+
   /// 물건 위 화살표의 진하기 0~1. 늘 은은하게 있다가, 걸을 때와 가까이 가면 또렷해진다.
   double markerAlpha(Hotspot h) {
     if (!showMarkers) return 0;
@@ -216,7 +246,9 @@ class World {
       blinkIn = 2 + rnd.nextDouble() * 3;
     }
     // 걷기
-    if (pose == Pose.walk) {
+    if (_steer(dt)) {
+      // 조이스틱으로 걷는 중
+    } else if (pose == Pose.walk) {
       var move = speed * dt;
       while (move > 0 && path.isNotEmpty) {
         final next = path.first;

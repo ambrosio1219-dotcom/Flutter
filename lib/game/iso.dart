@@ -525,3 +525,25 @@ Offset? furniturePoint(RoomPlan plan, String id, double lx, double ly, [double z
   if (pl == null) return null;
   return pl.rot == 0 ? Iso.p(pl.gx + lx, pl.gy + ly, z) : Iso.p(pl.gx + ly, pl.gy + lx, z);
 }
+
+/// 조이스틱으로 [v] 만큼 움직인다. 막히면 비스듬한 두 축을 따라 미끄러진다
+/// (벽이 화면에서 비스듬하니, 화면 가로·세로가 아니라 칸 방향으로 미끄러져야 자연스럽다).
+Offset slideMove(Offset from, Offset v, bool Function(Offset) ok, {double hw = Iso.hw, double hh = Iso.hh}) {
+  if (v == Offset.zero) return from;
+  if (ok(from + v)) return from + v;
+  final a = Offset(hw, hh) / Offset(hw, hh).distance; // gx 방향
+  final b = Offset(-hw, hh) / Offset(-hw, hh).distance; // gy 방향
+  Offset? best;
+  for (final ax in [a, b]) {
+    final along = ax * (v.dx * ax.dx + v.dy * ax.dy);
+    if (along.distance < .01) continue;
+    if (ok(from + along) && (best == null || along.distance > best.distance)) best = along;
+  }
+  return best == null ? from : from + best;
+}
+
+/// 조이스틱 방향으로 바라보는 쪽.
+(bool horizontal, bool positive) facingOf(Offset dir) {
+  if (dir.dx.abs() > dir.dy.abs() * .6) return (true, dir.dx > 0);
+  return (false, dir.dy > 0);
+}

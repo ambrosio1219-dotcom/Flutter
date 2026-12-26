@@ -299,7 +299,7 @@ class TownPainter extends CustomPainter {
     final src = mine ?? art.frames[f.$1];
     if (src == null) return;
     final sheet = mine != null ? art.playerSheet! : art.sheet;
-    final feet = walk.player + Offset(0, walk.walking && walk.walkPhase.floor().isOdd ? -1 : 0);
+    final feet = walk.player + Offset(0, (walk.walking || walk.steering) && walk.walkPhase.floor().isOdd ? -1 : 0);
     c.drawRect(Rect.fromLTWH(feet.dx - 9, feet.dy - 2, 18, 3), Paint()..color = const Color(0x33201010));
     final dst = Rect.fromLTWH(
       (feet.dx - src.width / 2).roundToDouble(),

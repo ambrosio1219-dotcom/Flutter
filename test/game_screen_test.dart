@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dev_life/game/game_screen.dart';
 import 'package:dev_life/game/layout.dart';
+import 'package:dev_life/ui/joystick.dart';
 import 'package:dev_life/model/progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -97,6 +98,52 @@ void main() {
     expect(state.p.look.gender, 'f');
     expect(state.p.trait, 'focus');
     expect(state.art!.playerFrames, contains('walk0'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('조이스틱으로 직접 걷고, 물건 앞에 가면 버튼이 뜬다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(720, 1440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xff000000),
+        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
+        home: GameScreen(audio: false, persist: false, initial: Progress()),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.text('이어하기'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final gs = tester.state<GameScreenState>(find.byType(GameScreen));
+    expect(find.byType(Joystick), findsOneWidget);
+    final start = gs.world.player;
+    final stick = tester.getCenter(find.byType(Joystick));
+    final g = await tester.startGesture(stick);
+    await g.moveBy(const Offset(0, 30)); // 아래로
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(gs.world.player.dy, greaterThan(start.dy + 20), reason: '아래로 걸었다');
+    expect(RoomLayout.walkable(gs.world.player.dx, gs.world.player.dy), isTrue);
+
+    // 책장 앞에 서면 '책장 보기' 버튼이 뜨고, 누르면 책장을 쓴다
+    gs.world.player = hotspotById('shelf')!.stand + const Offset(6, 4);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('책장 보기'), findsOneWidget);
+    await tester.tap(find.text('책장 보기'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(gs.world.player, hotspotById('shelf')!.stand);
     await tester.pumpWidget(const SizedBox());
   });
 }

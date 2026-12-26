@@ -31,4 +31,21 @@ void main() {
     expect((w.toTown(w.toScreen(at)) - at).distance, lessThan(1e-6));
     expect(Town.tileAt(Town.center(10, 3)), (10, 3));
   });
+
+  test('조이스틱으로 동네를 걷고, 건물 벽은 뚫고 지나가지 않는다', () {
+    final w = TownWalk();
+    final start = w.player;
+    w.stick = const Offset(1, 0);
+    var walked = 0.0;
+    for (var i = 0; i < 300; i++) {
+      walked += w.update(1 / 30);
+    }
+    expect(walked, greaterThan(20));
+    expect(w.player, isNot(start));
+    final (x, y) = Town.tileAt(w.player);
+    expect(townBlocked(x, y), isFalse);
+    w.stick = Offset.zero;
+    w.update(.1);
+    expect(w.steering, isFalse);
+  });
 }

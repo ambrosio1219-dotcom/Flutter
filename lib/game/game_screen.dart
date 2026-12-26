@@ -26,6 +26,7 @@ import '../ui/pixel.dart';
 import '../ui/faces.dart';
 import '../ui/creator.dart';
 import '../ui/guitar_view.dart';
+import '../ui/joystick.dart';
 import '../model/look.dart';
 import 'assets.dart';
 import 'guitar.dart';
@@ -207,6 +208,138 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     } catch (_) {}
   }
 
+  // ───────── 직접 움직이기 ─────────
+
+  /// 조이스틱 입력 (화면 방향, 길이 0~1).
+  Offset _pad = Offset.zero;
+
+  /// 조이스틱으로 움직일 수 있는 때.
+  bool get _canSteer =>
+      started &&
+      !creating &&
+      panel == Panel.none &&
+      act == null &&
+      !world.decorating &&
+      !world.doodling &&
+      !world.inPov &&
+      world.povAlpha <= 0 &&
+      pendingArrive == null &&
+      world.pose != Pose.sleep &&
+      (town != null || world.pose != Pose.out);
+
+  /// 컴퓨터에서는 방향키나 WASD 로도 걷는다.
+  Offset _keyVector() {
+    final k = HardwareKeyboard.instance.logicalKeysPressed;
+    var x = 0.0, y = 0.0;
+    if (k.contains(LogicalKeyboardKey.arrowLeft) || k.contains(LogicalKeyboardKey.keyA)) x -= 1;
+    if (k.contains(LogicalKeyboardKey.arrowRight) || k.contains(LogicalKeyboardKey.keyD)) x += 1;
+    if (k.contains(LogicalKeyboardKey.arrowUp) || k.contains(LogicalKeyboardKey.keyW)) y -= 1;
+    if (k.contains(LogicalKeyboardKey.arrowDown) || k.contains(LogicalKeyboardKey.keyS)) y += 1;
+    return Offset(x, y);
+  }
+
+  void _applyStick() {
+    var v = _pad + _keyVector();
+    if (v.distance > 1) v = v / v.distance;
+    if (!_canSteer) v = Offset.zero;
+    if (v.distance >= .18 && menuFor != null) setState(() => menuFor = null);
+    world.stick = town == null ? v : Offset.zero;
+    town?.stick = v;
+  }
+
+  /// 물건 앞에 섰을 때 버튼에 쓰는 말.
+  static const _actLabels = {
+    'desk': '책상에 앉기',
+    'guitar': '기타 들기',
+    'shelf': '책장 보기',
+    'coffee': '부엌 쓰기',
+    'bed': '침대 쓰기',
+    'radio': '라디오 켜기',
+    'lamp': '스탠드 켜고 끄기',
+    'plant': '화분 돌보기',
+    'cat': '고양이 쓰다듬기',
+    'window': '창밖 보기',
+    'bath': '욕실 들어가기',
+    'door': '현관으로 나가기',
+  };
+
+  /// 근처에 있는 물건 (집 안). 그 물건 앞자리에서 한 칸쯤 안이면 버튼이 뜬다.
+  Hotspot? nearHotspot() {
+    if (town != null || !_canSteer || menuFor != null) return null;
+    Hotspot? best;
+    var bd = 30.0;
+    for (final h in hotspots) {
+      final d = (h.stand - world.player).distance;
+      if (d < bd) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  /// 근처에 있는 동네 장소.
+  TownSpot? nearSpot() {
+    final tw = town;
+    if (tw == null || !_canSteer) return null;
+    TownSpot? best;
+    var bd = 30.0;
+    for (final sp in townSpots()) {
+      final d = (sp.stand - tw.player).distance;
+      if (d < bd) {
+        bd = d;
+        best = sp;
+      }
+    }
+    return best;
+  }
+
+  void _useNear() {
+    Sound.i.play('tap', volume: .35);
+    final sp = nearSpot();
+    if (sp != null) {
+      town!.walkTo(sp.stand, spot: sp.id);
+      return;
+    }
+    final h = nearHotspot();
+    if (h != null) world.goToHotspot(h);
+  }
+
+  List<Widget> _controls() => [
+    Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: 170,
+      child: ValueListenableBuilder(
+        valueListenable: frame,
+        builder: (context, _, _) {
+          if (!_canSteer) return const SizedBox.shrink();
+          final sp = nearSpot();
+          final h = sp == null ? nearHotspot() : null;
+          final label = sp != null
+              ? (sp.id == 'home' ? '집에 들어가기' : (sp.id == 'park' ? '벤치에 앉기' : '${sp.label} 들어가기'))
+              : (h != null ? (_actLabels[h.id] ?? '${h.label} 살펴보기') : null);
+          return Stack(
+            children: [
+              Positioned(left: 14, bottom: 26, child: Joystick(onChange: (v) => _pad = v)),
+              if (label != null)
+                Positioned(
+                  right: 14,
+                  bottom: 52,
+                  child: Semantics(
+                    button: true,
+                    label: label,
+                    child: PixelButton(label: label, onTap: _useNear, size: 12),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  ];
+
   // ───────── 시간 ─────────
 
   void _tick(Duration elapsed) {
@@ -217,6 +350,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     world.gear = p.owned;
     world.roomLevel = p.roomLevel;
     world.guitarBody = _guitarModel().body;
+    _applyStick();
     world.update(dt);
     final tw = town;
     if (tw != null) {
@@ -1867,6 +2001,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               ),
             ),
           if (started && !_inMonitor) _hud(),
+          if (started && !_inMonitor) ..._controls(),
           if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
           if (started && panel == Panel.none && !world.decorating) _bubble(),
           if (world.decorating) ..._decorBar(),
