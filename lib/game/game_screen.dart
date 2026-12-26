@@ -266,16 +266,24 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   /// 근처에 있는 물건 (집 안). 그 물건 앞자리에서 한 칸쯤 안이면 버튼이 뜬다.
   Hotspot? nearHotspot() {
     if (town != null || !_canSteer || menuFor != null) return null;
-    Hotspot? best;
-    var bd = 30.0;
-    for (final h in hotspots) {
-      final d = (h.stand - world.player).distance;
+    // 앞자리에 가깝거나, 그 가구 바로 옆 칸에 서 있으면 '근처'다.
+    final (px, py) = Iso.tileAt(world.player);
+    String? bestId;
+    var bd = 36.0;
+    for (final h in RoomLayout.plan.hotspots) {
+      var d = (h.stand - world.player).distance;
+      final f = h.furniture;
+      if (f != null) {
+        for (final (tx, ty) in RoomLayout.plan.tilesOf(f)) {
+          if ((tx - px).abs() <= 1 && (ty - py).abs() <= 1) d = min(d, 30);
+        }
+      }
       if (d < bd) {
         bd = d;
-        best = h;
+        bestId = h.id;
       }
     }
-    return best;
+    return bestId == null ? null : hotspotById(bestId);
   }
 
   /// 근처에 있는 동네 장소.
