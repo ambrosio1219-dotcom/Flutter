@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../model/look.dart';
 import 'char_art.dart';
+import 'hero_painter.dart';
 
 /// 그림 파일을 읽어 둔다.
 class GameArt {
@@ -22,6 +23,20 @@ class GameArt {
   ui.Image? sheetHd;
   Map<String, ui.Rect> playerFrames = const {};
   Look? _look;
+
+  /// 지금 주인공 겉모습.
+  Look? get look => _look;
+
+  HeroPainter? _hero;
+
+  /// 고운 픽셀 주인공 화가 (겉모습과 든 기타가 같으면 다시 쓴다).
+  HeroPainter? heroFor(int guitarBody) {
+    final l = _look;
+    if (l == null) return null;
+    final h = _hero;
+    if (h != null && h.look == l && h.guitarBody == guitarBody) return h;
+    return _hero = HeroPainter(l, guitarBody: guitarBody);
+  }
 
   /// 고른 모습으로 바꿔 칠한 눈높이 장면 (손과 소매 색).
   final Map<String, ui.Image> _lookPov = {};

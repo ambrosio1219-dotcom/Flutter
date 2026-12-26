@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'town.dart';
+import 'hero_painter.dart';
 import 'iso_painter.dart' show IsoPen;
 import 'guitar.dart';
 import '../ui/guitar_icon.dart';
@@ -66,9 +67,13 @@ class TownPainter extends CustomPainter {
     _line(c, p(x1, y1, z0), p(x1, y0, z0), o);
   }
 
+  /// 지금 화면에서 픽셀 하나가 동네 좌표로 얼마인지.
+  double _onePx = .5;
+
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width / TownWalk.screenW;
+    _onePx = 1 / (s * TownWalk.zoom);
     final v = walk.visible;
     canvas.save();
     canvas.scale(s);
@@ -462,6 +467,23 @@ class TownPainter extends CustomPainter {
   }
 
   void _player(Canvas c) {
+    final hero = IsoPen.hd ? art.heroFor(0xffd08a3a) : null;
+    if (hero != null) {
+      final k = TownWalk.playerScale;
+      final moving = walk.walking || walk.steering;
+      hero.paint(
+        c,
+        walk.player,
+        facing: walk.facing,
+        act: moving ? (walk.run ? HeroAct.run : HeroAct.walk) : HeroAct.stand,
+        phase: walk.walkPhase,
+        t: walk.t,
+        scale: k,
+        onePx: _onePx / k,
+      );
+      if (!district.indoor) _umbrella(c, walk.player, 62 * k);
+      return;
+    }
     final f = walk.frame();
     final mine = art.playerFrames[f.$1];
     var src = mine ?? art.frames[f.$1];
@@ -492,8 +514,8 @@ class TownPainter extends CustomPainter {
       src = Rect.fromLTWH(src.left * 4, src.top * 4, src.width * 4, src.height * 4);
     }
     final paint = Paint()
-      ..filterQuality = hd ? FilterQuality.medium : FilterQuality.none
-      ..isAntiAlias = hd;
+      ..filterQuality = hd && IsoPen.aa ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = hd && IsoPen.aa;
     if (f.$2) {
       c.save();
       c.translate(dst.center.dx * 2, 0);
@@ -505,7 +527,12 @@ class TownPainter extends CustomPainter {
     }
     // 우산 (밖에서는 늘 비가 온다, 안에서는 접는다)
     if (district.indoor) return;
-    final top = dst.top - 4;
+    _umbrella(c, feet, dst.height);
+  }
+
+  /// 늘 쓰고 다니는 우산 (밖에서는 늘 비가 온다).
+  void _umbrella(Canvas c, Offset feet, double height) {
+    final top = feet.dy - height - 4;
     c.drawRect(Rect.fromLTWH(feet.dx - 9, top, 18, 3), _p(const Color(0xff7fb5c8)));
     c.drawRect(Rect.fromLTWH(feet.dx - 6, top - 2, 12, 2), _p(const Color(0xff7fb5c8)));
     c.drawRect(Rect.fromLTWH(feet.dx + 4, top + 3, 1, 9), _p(const Color(0xff2a2a34)));

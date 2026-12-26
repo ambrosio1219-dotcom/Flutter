@@ -34,6 +34,7 @@ import 'guide.dart';
 import 'guitar.dart';
 import 'iso.dart';
 import 'layout.dart';
+import 'pixel_stage.dart';
 import 'scene_painter.dart';
 import 'survival.dart';
 import 'town.dart';
@@ -130,6 +131,9 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 눈꺼풀: 0 감음, 1 뜸.
   double _lids = 0;
+
+  /// 장면 픽셀 판의 촘촘함 (가상 좌표 1당 픽셀 수).
+  double _pixDensity = 1.5;
 
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
   bool rotateHintShown = false;
@@ -2474,6 +2478,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         child: Stack(
           fit: StackFit.expand,
           children: [
+            Builder(
+              builder: (context) {
+                // 픽셀 하나가 실제 화면에서 2px쯤 되게 판의 촘촘함을 정한다.
+                final mq = MediaQuery.of(context);
+                final fit = min(mq.size.width / RoomLayout.width, mq.size.height / RoomLayout.height);
+                _pixDensity = (fit * mq.devicePixelRatio / 2).clamp(1.0, 2.0);
+                return const SizedBox.shrink();
+              },
+            ),
             Center(
               child: FittedBox(
                 fit: BoxFit.contain,
@@ -2572,9 +2585,13 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   : null,
               onPanEnd: world.decorating ? (_) => _dragEnd() : null,
               child: CustomPaint(
-                painter: town != null
-                    ? TownPainter(art: art!, walk: town!, minute: () => clock, openNow: _buildingOpen, repaint: frame)
-                    : ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
+                painter: PixelStagePainter(
+                  town != null
+                      ? TownPainter(art: art!, walk: town!, minute: () => clock, openNow: _buildingOpen, repaint: frame)
+                      : ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
+                  _pixDensity,
+                  repaint: frame,
+                ),
               ),
             ),
           ),

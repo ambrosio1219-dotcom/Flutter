@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'iso.dart';
+import 'hero_painter.dart';
 import 'iso_painter.dart';
 import 'layout.dart';
 import 'decor.dart';
@@ -20,6 +21,27 @@ class ScenePainter extends CustomPainter {
   final World world;
   final double Function() minute;
 
+  /// 지금 화면에서 픽셀 하나가 방 좌표로 얼마인지.
+  double _onePx = .6;
+
+  /// 고운 픽셀 주인공. 그릴 수 없으면 false (예전 그림으로).
+  bool _hero(Canvas c, Offset feet, HeroAct act, {Facing? facing}) {
+    if (!IsoPen.hd) return false;
+    final h = art.heroFor(world.guitarBody);
+    if (h == null) return false;
+    h.paint(
+      c,
+      feet,
+      facing: facing ?? world.facing,
+      act: act,
+      phase: world.walkPhase,
+      t: world.t,
+      onePx: _onePx,
+      blink: world.blinkFor > 0,
+    );
+    return true;
+  }
+
   static final _px = Paint()
     ..filterQuality = FilterQuality.none
     ..isAntiAlias = false;
@@ -30,6 +52,7 @@ class ScenePainter extends CustomPainter {
     canvas.save();
     canvas.scale(s);
     final cam = world.cam;
+    _onePx = 1 / (s * cam.zoom);
     final v = cam.visible;
     canvas.save();
     canvas.scale(cam.zoom);
@@ -543,8 +566,8 @@ class ScenePainter extends CustomPainter {
       src = Rect.fromLTWH(src.left * 4, src.top * 4, src.width * 4, src.height * 4);
     }
     final p = Paint()
-      ..filterQuality = hd ? FilterQuality.medium : FilterQuality.none
-      ..isAntiAlias = hd;
+      ..filterQuality = hd && IsoPen.aa ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = hd && IsoPen.aa;
     if (alpha < 1) p.color = Color.fromRGBO(0, 0, 0, alpha);
     if (flip) {
       c.save();
@@ -625,17 +648,38 @@ class ScenePainter extends CustomPainter {
     }
     // 플레이어
     if (w.pose == Pose.desk && chairAt != null) {
-      draws.add((_depth(chairAt), () => _sprite(c, w.frame().$1, chairAt + const Offset(0, -14))));
+      draws.add((
+        _depth(chairAt),
+        () {
+          if (!_hero(c, chairAt + const Offset(0, -9), HeroAct.type, facing: Facing.back)) {
+            _sprite(c, w.frame().$1, chairAt + const Offset(0, -14));
+          }
+        },
+      ));
     } else if (w.pose == Pose.sleep) {
       final head = furniturePoint(plan, 'bed', 1, .5, 22);
       final bed = plan.placements['bed'];
       if (head != null && bed != null) {
-        draws.add((bed.gx + bed.gy + 3.02, () => _sprite(c, 'sleep', head + const Offset(0, 6))));
+        draws.add((
+          bed.gx + bed.gy + 3.02,
+          () {
+            if (!_hero(c, head + const Offset(0, 6), HeroAct.sleep, facing: Facing.front)) {
+              _sprite(c, 'sleep', head + const Offset(0, 6));
+            }
+          },
+        ));
       }
     } else if (w.pose != Pose.out) {
       draws.add((
         _depth(w.player),
         () {
+          final act = switch (w.pose) {
+            Pose.walk => w.run ? HeroAct.run : HeroAct.walk,
+            Pose.guitar => HeroAct.guitar,
+            Pose.coffee => HeroAct.reach,
+            _ => HeroAct.stand,
+          };
+          if (_hero(c, w.player, act)) return;
           final f = w.frame();
           _shadow(c, w.player, 22);
           final bob = w.pose != Pose.walk
@@ -697,6 +741,20 @@ class ScenePainter extends CustomPainter {
 
   void _glow(Canvas c, Offset at, double radius, Color color, double strength) {
     if (strength <= 0.01) return;
+    if (IsoPen.hd) {
+      // 발광: 넓고 옅은 빛 위에 작고 밝은 심
+      final core = ui.Gradient.radial(at, radius * .32, [
+        Color.lerp(color, const Color(0xffffffff), .4)!.withValues(alpha: min(1.0, strength * 1.2)),
+        color.withValues(alpha: 0),
+      ]);
+      c.drawCircle(
+        at,
+        radius * .32,
+        Paint()
+          ..shader = core
+          ..blendMode = BlendMode.plus,
+      );
+    }
     final shader = ui.Gradient.radial(at, radius, [color.withValues(alpha: strength), color.withValues(alpha: 0)]);
     c.drawCircle(
       at,
@@ -743,6 +801,18 @@ class ScenePainter extends CustomPainter {
     }
     bp.close();
     c.drawPath(bp, Paint()..color = Color.fromRGBO(20, 14, 30, .1 * light));
+    // 빛줄기 속에 떠다니는 먼지
+    final dust = Paint()..color = col.withValues(alpha: .55 * strength + .1);
+    for (var i = 0; i < 18; i++) {
+      final u = ((i * 0.618 + world.t * .02 * (1 + i % 3)) % 1.0);
+      final v = ((i * 0.377 + sin(world.t * .3 + i) * .05) % 1.0);
+      final gx = u * reach * .9;
+      final gy = w.gy0 + (w.gy1 - w.gy0) * v + slide * u;
+      final z = 10 + 40 * ((i * .53 + world.t * .015) % 1.0) * (1 - u * .6);
+      final at = p(gx, gy, z);
+      final sz = i % 4 == 0 ? 1.4 : .9;
+      c.drawRect(Rect.fromLTWH(at.dx, at.dy, sz, sz), dust);
+    }
   }
 
   void _glows(Canvas c, double light) {

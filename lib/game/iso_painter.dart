@@ -89,12 +89,15 @@ class IsoPen {
   IsoPen(this.c);
   final Canvas c;
 
-  /// 고화질 그림 (부드러운 명암과 그림자).
+  /// 고화질 그림 (명암 그라데이션과 그림자).
   static bool hd = true;
+
+  /// 가장자리를 부드럽게 섞을지. 고운 픽셀 판에 그릴 때는 꺼서 픽셀 가장자리를 또렷하게.
+  static bool aa = false;
 
   static Paint _p(Color col) => Paint()
     ..color = col
-    ..isAntiAlias = hd;
+    ..isAntiAlias = hd && aa;
 
   static double _r(double v) => hd ? v : v.roundToDouble();
 
@@ -117,7 +120,7 @@ class IsoPen {
     c.drawPath(
       _path(pts),
       Paint()
-        ..isAntiAlias = true
+        ..isAntiAlias = aa
         ..shader = Gradient.linear(a, b, [ca, cb]),
     );
   }
