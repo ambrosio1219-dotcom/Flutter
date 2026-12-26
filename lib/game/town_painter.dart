@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'town.dart';
+import 'guitar.dart';
+import '../ui/guitar_icon.dart';
 
 /// 비 오는 동네를 그린다. 방과 같은 비스듬한 픽셀 그림체.
 class TownPainter extends CustomPainter {
@@ -75,7 +77,12 @@ class TownPainter extends CustomPainter {
     final m = minute();
     final light = DayClock.daylight(m.round());
     final dark = 1 - light;
-    _ground(canvas, dark);
+    final indoor = district.indoor;
+    if (indoor) {
+      _room(canvas);
+    } else {
+      _ground(canvas, dark);
+    }
     final draws = <(double, void Function())>[];
     // 사람이 건물 뒤에 가려지면 그 건물을 반쯤 비치게 그린다.
     final pd = _depthOf(walk.player);
@@ -120,6 +127,19 @@ class TownPainter extends CustomPainter {
       d.$2();
     }
     // 밤이 되면 어둡게, 그 위에 가로등·창문 빛
+    if (indoor) {
+      // 실내: 따뜻한 천장 불빛
+      canvas.drawRect(v.inflate(40), Paint()..color = const Color(0xff141836).withValues(alpha: .12 * dark + .04));
+      _glow(
+        canvas,
+        Town.p(Town.cols / 2, Town.rows / 2, 60),
+        Town.cols * 18.0,
+        const Color(0xffffd9a0),
+        .18 + .12 * dark,
+      );
+      canvas.restore();
+      return;
+    }
     canvas.drawRect(v.inflate(40), Paint()..color = const Color(0xff141836).withValues(alpha: .5 * dark + .08));
     for (final (x, y) in lamps) {
       _glow(canvas, Town.p(x + .5, y + .5, 52), 46, const Color(0xffffc46b), .45 * dark + .03);
@@ -207,6 +227,10 @@ class TownPainter extends CustomPainter {
   }
 
   void _building(Canvas c, Building b, double dark) {
+    if (b.kind != 'building') {
+      _prop(c, b);
+      return;
+    }
     final x0 = b.gx.toDouble(), y0 = b.gy.toDouble(), x1 = x0 + b.w, y1 = y0 + b.d;
     _box(c, x0, y0, x1, y1, 0, b.h, b.wall, top: b.roof);
     final p = Town.p;
@@ -290,6 +314,111 @@ class TownPainter extends CustomPainter {
     );
   }
 
+  /// 건물 안: 바닥과 두 벽, 나가는 문.
+  void _room(Canvas c) {
+    final p = Town.p;
+    final cw = Town.cols * 1.0, rw = Town.rows * 1.0;
+    final fl = district.floor, wl = district.wallColor;
+    const wallH = 64.0;
+    // 받침
+    _poly(c, [p(0, rw), p(cw, rw), p(cw, rw, -10), p(0, rw, -10)], const Color(0xff2e2538));
+    _poly(c, [p(cw, 0), p(cw, rw), p(cw, rw, -10), p(cw, 0, -10)], const Color(0xff241d2c));
+    // 바닥 (널빤지)
+    for (var y = 0; y < Town.rows; y++) {
+      for (var x = 0; x < Town.cols; x++) {
+        final col = (x + y).isEven ? fl : Color.lerp(fl, const Color(0xff000000), .06)!;
+        _poly(c, [p(x * 1.0, y * 1.0), p(x + 1.0, y * 1.0), p(x + 1.0, y + 1.0), p(x * 1.0, y + 1.0)], col);
+      }
+    }
+    // 오른쪽 벽 (gy = 0), 왼쪽 벽 (gx = 0)
+    _poly(c, [p(0, 0), p(cw, 0), p(cw, 0, wallH), p(0, 0, wallH)], Color.lerp(wl, const Color(0xffffffff), .06)!);
+    _poly(c, [p(0, 0), p(0, rw), p(0, rw, wallH), p(0, 0, wallH)], wl);
+    // 걸레받이
+    _poly(c, [p(0, 0), p(cw, 0), p(cw, 0, 5), p(0, 0, 5)], Color.lerp(wl, const Color(0xff000000), .3)!);
+    _poly(c, [p(0, 0), p(0, rw), p(0, rw, 5), p(0, 0, 5)], Color.lerp(wl, const Color(0xff000000), .35)!);
+    // 창문 (오른쪽 벽 위쪽에 띄엄띄엄)
+    for (var x = 1.5; x < cw - .5; x += 3) {
+      _poly(c, [p(x, 0, 30), p(x + 1.2, 0, 30), p(x + 1.2, 0, 54), p(x, 0, 54)], const Color(0xff3a4a6a));
+      _poly(c, [p(x + .1, 0, 32), p(x + 1.1, 0, 32), p(x + 1.1, 0, 52), p(x + .1, 0, 52)], const Color(0xff5a7098));
+    }
+    // 나가는 문 (왼쪽 벽 앞쪽 끝)
+    final ex = district.exit;
+    if (ex != null) {
+      final y0 = ex.$2 + .1, y1 = ex.$2 + .9;
+      _poly(c, [p(0, y0), p(0, y1), p(0, y1, 46), p(0, y0, 46)], const Color(0xff5a3a2a));
+      _poly(c, [p(0, y0 + .08), p(0, y1 - .08), p(0, y1 - .08, 42), p(0, y0 + .08, 42)], const Color(0xff7a5236));
+      _poly(c, [p(0, y0 + .2), p(0, y1 - .2), p(0, y1 - .2, 38), p(0, y0 + .2, 38)], const Color(0xffb8d0e8));
+      // 발판
+      _poly(c, [p(0, y0), p(.6, y0), p(.6, y1), p(0, y1)], const Color(0xff4a6a5a));
+    }
+  }
+
+  /// 건물 안 가구 (할 일 자리).
+  void _prop(Canvas c, Building b) {
+    final x = b.gx.toDouble(), y = b.gy.toDouble();
+    final col = b.wall;
+    final p = Town.p;
+    switch (b.kind) {
+      case 'shelf':
+        _box(c, x + .05, y + .1, x + .95, y + .9, 0, b.h, col);
+        for (var z = 8.0; z < b.h - 4; z += 10) {
+          for (var k = 0; k < 4; k++) {
+            final cc = const [
+              Color(0xffe58a9a),
+              Color(0xff7fd1b9),
+              Color(0xfff2c879),
+              Color(0xff9aa8ff),
+            ][(k + z ~/ 10) % 4];
+            final a = b.front == 'y' ? p(x + .15 + k * .2, y + .9, z) : p(x + .95, y + .15 + k * .2, z);
+            c.drawRect(Rect.fromLTWH(a.dx - 1.5, a.dy - 6, 3, 6), _p(cc));
+          }
+        }
+      case 'rack':
+        // 기타 스탠드 위에 세운 기타
+        _box(c, x + .25, y + .3, x + .75, y + .7, 0, 4, Color.lerp(col, const Color(0xff000000), .25)!);
+        final g = guitarModels.where((m) => m.id == b.id).toList();
+        final model = g.isNotEmpty ? g.first : guitarModels.first;
+        final base = p(x + .5, y + .5, 4);
+        c.save();
+        c.translate(base.dx - 9, base.dy - 23);
+        GuitarIcon(model).paint(c, const Size(18, 36));
+        c.restore();
+      case 'board':
+        _box(c, x + .1, y + .05, x + .9, y + .2, 6, b.h, const Color(0xff2a4a3a), top: const Color(0xff1a2a22));
+        final a = p(x + .2, y + .22, b.h - 10);
+        c.drawRect(Rect.fromLTWH(a.dx, a.dy, 10, 1), _p(const Color(0xffe8e8e0)));
+        c.drawRect(Rect.fromLTWH(a.dx + 2, a.dy + 6, 12, 1), _p(const Color(0xffe8e8e0)));
+      case 'person':
+        _person(c, Town.center(b.gx, b.gy), b.id.hashCode);
+      case 'desk':
+        _box(c, x + .1, y + .15, x + .9, y + .85, 0, b.h, col, top: const Color(0xffb89a78));
+        final m = p(x + .5, y + .4, b.h);
+        c.drawRect(Rect.fromLTWH(m.dx - 6, m.dy - 12, 12, 9), _p(const Color(0xff25252e)));
+        c.drawRect(Rect.fromLTWH(m.dx - 5, m.dy - 11, 10, 7), _p(const Color(0xff4a6a9a)));
+      case 'counter':
+        _box(c, x + .05, y + .1, x + .95, y + .9, 0, b.h, col, top: const Color(0xffe8dcc4));
+        final m = p(x + .5, y + .5, b.h);
+        c.drawRect(Rect.fromLTWH(m.dx - 3, m.dy - 6, 6, 6), _p(const Color(0xfff6eedd)));
+        c.drawRect(Rect.fromLTWH(m.dx - 2, m.dy - 5, 4, 2), _p(const Color(0xff8a5a3c)));
+      default:
+        _box(c, x + .15, y + .15, x + .85, y + .85, 0, b.h, col, top: Color.lerp(col, const Color(0xffffffff), .25));
+        final m = p(x + .5, y + .5, b.h);
+        c.drawRect(Rect.fromLTWH(m.dx - 2, m.dy - 3, 4, 3), _p(const Color(0xfff6eedd)));
+    }
+  }
+
+  /// 가게 사람 (작은 픽셀 사람).
+  void _person(Canvas c, Offset feet, int seed) {
+    final hair = const [Color(0xff2a2230), Color(0xff6a4a3a), Color(0xffc8a060)][seed.abs() % 3];
+    final shirt = const [Color(0xffe58a9a), Color(0xff7fd1b9), Color(0xff9aa8ff), Color(0xfff2c879)][seed.abs() % 4];
+    c.drawRect(Rect.fromLTWH(feet.dx - 5, feet.dy - 1, 10, 2), _p(const Color(0x33201010)));
+    c.drawRect(Rect.fromLTWH(feet.dx - 3, feet.dy - 8, 2, 8), _p(const Color(0xff2a2a34)));
+    c.drawRect(Rect.fromLTWH(feet.dx + 1, feet.dy - 8, 2, 8), _p(const Color(0xff2a2a34)));
+    c.drawRect(Rect.fromLTWH(feet.dx - 4, feet.dy - 17, 8, 10), _p(shirt));
+    c.drawRect(Rect.fromLTWH(feet.dx - 3, feet.dy - 24, 6, 7), _p(const Color(0xffe8c0a0)));
+    c.drawRect(Rect.fromLTWH(feet.dx - 4, feet.dy - 26, 8, 4), _p(hair));
+  }
+
   void _busStop(Canvas c, (int, int) at) {
     final (x, y) = at;
     final base = Town.center(x, y) + const Offset(6, -2);
@@ -339,7 +468,7 @@ class TownPainter extends CustomPainter {
     final sheet = mine != null ? art.playerSheet! : art.sheet;
     final feet = walk.player + Offset(0, (walk.walking || walk.steering) && walk.walkPhase.floor().isOdd ? -1 : 0);
     // 동네에서는 건물·길·지나가는 사람과 맞게 집 안의 절반 크기로 그린다.
-    const k = TownWalk.playerScale;
+    final k = TownWalk.playerScale;
     c.drawRect(Rect.fromLTWH(feet.dx - 5, feet.dy - 1, 10, 2), Paint()..color = const Color(0x33201010));
     final dst = Rect.fromLTWH(
       (feet.dx - src.width * k / 2).roundToDouble(),
@@ -359,7 +488,8 @@ class TownPainter extends CustomPainter {
     } else {
       c.drawImageRect(sheet, src, dst, paint);
     }
-    // 우산 (밖에서는 늘 비가 온다)
+    // 우산 (밖에서는 늘 비가 온다, 안에서는 접는다)
+    if (district.indoor) return;
     final top = dst.top - 4;
     c.drawRect(Rect.fromLTWH(feet.dx - 9, top, 18, 3), _p(const Color(0xff7fb5c8)));
     c.drawRect(Rect.fromLTWH(feet.dx - 6, top - 2, 12, 2), _p(const Color(0xff7fb5c8)));

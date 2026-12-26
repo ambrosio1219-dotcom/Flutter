@@ -338,7 +338,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   'home' => '집에 들어가기',
                   'park' => '벤치에 앉기',
                   'bus' => '버스 타기',
-                  _ => '${sp.label} 들어가기',
+                  'exit' => '밖으로 나가기',
+                  _ => district.indoor ? _propLabel(sp.id, sp.label) : '${sp.label} 들어가기',
                 })
               : (h != null ? (_actLabels[h.id] ?? '${h.label} 살펴보기') : null);
           return Stack(
@@ -1307,6 +1308,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     act = TimedActivity(1.2, () {
       fadeTarget = 0;
       p.log('go', '동네');
+      district = homeDistrict;
+      _outside = null;
       setState(() => town = TownWalk(start: buildings.first.door));
       final tw = town!;
       tw.facing = Facing.front;
@@ -1315,8 +1318,81 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
   }
 
+  /// 건물 안 가구 앞 버튼 글.
+  String _propLabel(String id, String label) {
+    final g = guitarModels.where((m) => m.id == id);
+    if (g.isNotEmpty) {
+      final m = g.first;
+      return owns(p, m.id) ? '${m.name} 들기' : '${m.name} 사기 · ${m.price}코인';
+    }
+    return label;
+  }
+
+  /// 건물 안으로 들어가기 전 동네와 문 자리.
+  (District, (int, int))? _outside;
+
+  /// 건물 문을 열고 들어간다: 안을 걸어 다니는 공간.
+  void _enterInterior(Place pl, (int, int) door) {
+    Sound.i.play('door', volume: .5);
+    p.log('go', pl.name);
+    fadeTarget = 1;
+    act = TimedActivity(.8, () {
+      fadeTarget = 0;
+      _outside = (district, door);
+      district = interiorFor(pl.id, pl.name, [
+        // 사람은 그날 있을 때만 서 있다.
+        for (final a in pl.actions)
+          if (a.when == null || propKind(pl.id, a.id) != 'person' || a.when!(p)) (a.id, a.label),
+      ]);
+      setState(() {
+        place = pl.id;
+        placeResult = null;
+        town = TownWalk()..facing = Facing.back;
+      });
+      _say(pl.blurb);
+    });
+  }
+
+  /// 건물에서 나와 문 앞 동네로.
+  void _exitInterior() {
+    final out = _outside;
+    Sound.i.play('door', volume: .5);
+    fadeTarget = 1;
+    act = TimedActivity(.8, () {
+      fadeTarget = 0;
+      district = out?.$1 ?? homeDistrict;
+      _outside = null;
+      setState(() {
+        place = null;
+        placeResult = null;
+        town = TownWalk(start: out?.$2)..facing = Facing.front;
+      });
+      _save();
+    });
+  }
+
+  /// 건물 안에서 가구(할 일) 앞에 닿았다.
+  void _arriveProp(String id) {
+    if (id == 'exit') {
+      _exitInterior();
+      return;
+    }
+    final pl = placeById(district.place!);
+    final a = pl.actions.where((x) => x.id == id);
+    if (a.isEmpty) return;
+    place = pl.id;
+    _doPlace(a.first);
+    final r = placeResult;
+    placeResult = null;
+    if (r != null) _say(r);
+  }
+
   /// 동네에서 건물 문 앞에 닿았다.
   void _arriveTown(String id) {
+    if (district.indoor) {
+      _arriveProp(id);
+      return;
+    }
     if (id == 'home') {
       _enterHome();
       return;
@@ -1333,6 +1409,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     }
     if (!placeOpenAt(pl, clock.floor())) {
       _say('${pl.name}은(는) ${placeHours(pl)}에 열어요. 지금은 닫혀 있어요.');
+      return;
+    }
+    if (placeId != 'park') {
+      _enterInterior(pl, buildings.firstWhere((b) => b.id == id).door);
       return;
     }
     Sound.i.play('door', volume: .5);

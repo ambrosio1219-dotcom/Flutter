@@ -392,7 +392,7 @@ class TownWalk {
   /// 걷기와 뛰기 빠르기 (초당 픽셀). 기본은 걷기.
   static const double walkSpeed = 34, runSpeed = 70;
   bool run = false;
-  double get speed => run ? runSpeed : walkSpeed;
+  double get speed => (run ? runSpeed : walkSpeed) * (district.indoor ? .8 : 1);
 
   /// 조이스틱 입력 (화면 방향, 길이 0~1).
   Offset stick = Offset.zero;
@@ -404,11 +404,11 @@ class TownWalk {
 
   /// 화면 가운데 (사람을 따라간다).
   Offset cam = Offset.zero;
-  static const double zoom = 1.9; // 동네 일부만 보이고, 걸으면 따라간다
+  static double get zoom => district.indoor ? 2.4 : 1.9; // 동네 일부만 보이고, 걸으면 따라간다
   static const double screenW = 720, screenH = 360;
 
   /// 동네에서 사람 그림 크기 (집 안 = 1). 건물·길과 비율을 맞춘다.
-  static const double playerScale = .4;
+  static double get playerScale => district.indoor ? .42 : .4;
 
   late final passers = district.indoor
       ? <Passerby>[]
@@ -540,7 +540,7 @@ class TownWalk {
 
   /// 화면(가로 720 x 360)에 보이는 동네 영역.
   Rect get visible {
-    const w = screenW / zoom, h = screenH / zoom;
+    final w = screenW / zoom, h = screenH / zoom;
     final b = Town.bounds;
     double fit(double c, double size, double lo, double hi) {
       if (size >= hi - lo) return (lo + hi) / 2 - size / 2;
@@ -566,4 +566,85 @@ class TownWalk {
     if (facing == Facing.left || facing == Facing.right) return ('walk0', facing == Facing.left);
     return (breathe ? 'idle0' : 'idle1', false);
   }
+}
+
+// ───── 건물 안 ─────
+
+String _floorGround(int gx, int gy) => 'floor';
+
+/// 장소 할 일에 맞는 가구 모양.
+String propKind(String placeId, String actionId) {
+  if (actionId.startsWith('g_') || actionId == 'f_guitar' || actionId == 'try') return 'rack';
+  const person = ['meet', 'minji', 'review', 'friend', 'meetup', 'talk', 'doctor'];
+  if (person.any(actionId.contains)) return 'person';
+  const shelf = ['groceries', 'medicine', 'library', 'read', 'book', 'browse', 'study'];
+  if (shelf.any(actionId.contains)) return 'shelf';
+  if (actionId.contains('lecture') || actionId.contains('talkshow')) return 'board';
+  const desk = ['work', 'job', 'focus', 'shift', 'code'];
+  if (desk.any(actionId.contains)) return 'desk';
+  const counter = ['kimbap', 'drink', 'coffee', 'cake', 'lounge', 'checkup', 'pay', 'treat'];
+  if (counter.any(actionId.contains)) return 'counter';
+  return 'table';
+}
+
+/// 장소마다 벽·바닥 색.
+(Color, Color) _themeOf(String placeId) => switch (placeId) {
+  'cafe' => (const Color(0xff8a6a4e), const Color(0xff6a7a6a)),
+  'school' => (const Color(0xff9a8a72), const Color(0xff7a8a9a)),
+  'office' => (const Color(0xff7a7e88), const Color(0xff5a6478)),
+  'music' => (const Color(0xff6a4e3e), const Color(0xff5a4a6a)),
+  'store' => (const Color(0xffb8b4ac), const Color(0xff6a8aa8)),
+  'library' => (const Color(0xff8a6a50), const Color(0xff6a5a48)),
+  'usedmusic' => (const Color(0xff6a503e), const Color(0xff5a4038)),
+  'parttime' => (const Color(0xff9a8468), const Color(0xff5a6a82)),
+  'hospital' => (const Color(0xffc8ccd0), const Color(0xff8aa8b8)),
+  'venue' => (const Color(0xff3a3040), const Color(0xff2a2236)),
+  'company' => (const Color(0xff7a808a), const Color(0xff4a5468)),
+  'meetup' => (const Color(0xff6a7a72), const Color(0xff3a5050)),
+  _ => (const Color(0xff8a6a4e), const Color(0xff6a5a72)),
+};
+
+/// 장소 하나의 안을 걸어 다니는 지도로 만든다. 할 일마다 가구(또는 사람)가 놓이고,
+/// 그 앞에 서면 버튼으로 할 수 있다. 왼쪽 벽 앞쪽 끝이 나가는 문.
+District interiorFor(String placeId, String name, List<(String, String)> acts) {
+  final n = acts.length;
+  final right = min(n, 4);
+  final left = n - right;
+  final cols = max(6, right * 2 + 2);
+  final rows = left > 0 ? left * 2 + 4 : 6;
+  final (floor, wall) = _themeOf(placeId);
+  final props = <Building>[];
+  for (var i = 0; i < n; i++) {
+    final (id, label) = acts[i];
+    final kind = propKind(placeId, id);
+    final h = switch (kind) {
+      'shelf' => 40.0,
+      'rack' => 30.0,
+      'board' => 44.0,
+      'person' => 24.0,
+      'desk' => 22.0,
+      'counter' => 20.0,
+      _ => 16.0,
+    };
+    final c = Color.lerp(floor, const Color(0xff2a2030), .35 + (i % 3) * .08)!;
+    if (i < right) {
+      props.add(Building(id, label, 1 + i * 2, 0, 1, 1, h, 'y', c, c, kind: kind));
+    } else {
+      props.add(Building(id, label, 0, 1 + (i - right) * 2, 1, 1, h, 'x', c, c, kind: kind));
+    }
+  }
+  return District(
+    'in:$placeId',
+    name,
+    cols,
+    rows,
+    props,
+    _floorGround,
+    indoor: true,
+    place: placeId,
+    exit: (0, rows - 1),
+    start: (1, rows - 1),
+    floor: floor,
+    wallColor: wall,
+  );
 }

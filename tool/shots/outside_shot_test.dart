@@ -130,52 +130,67 @@ void main() {
     state.clock = 21 * 60.0;
     await wait(.5);
     await shoot(tester, key, 'out_town_night');
+
+    /// 건물 안: 가구 앞까지 걸어가 할 일을 한다.
+    Future<void> useProp(String id) async {
+      await dismiss();
+      await walkToSpot(id);
+      await wait(.4);
+    }
+
+    Future<void> leave() async {
+      await dismiss();
+      await walkToSpot('exit');
+      await wait(1.5);
+      expect(district.indoor, isFalse);
+    }
+
     await goTo('school');
+    await wait(1.5);
+    expect(district.indoor, isTrue);
     await shoot(tester, key, 'out_school');
     for (var i = 0; i < 4; i++) {
-      await tester.tap(find.text('▶ 동기 만나기'));
-      await wait(.3);
+      await useProp('meet');
+      state.town!.walkTo(Town.center(3, 3));
+      await wait(1.5);
     }
     expect(metPeers(p), hasLength(4));
+    await useProp('lecture');
     await shoot(tester, key, 'out_school_met');
-    await tester.tap(find.textContaining('밖으로 나가기'));
-    await wait(1);
+    await leave();
     // 카페 (민지 선배가 오는 날)
     await goTo('cafe');
-    await tester.tap(find.text('▶ 민지 선배와 커피'));
-    await wait(.5);
+    await wait(1.5);
+    await useProp('minji');
     await shoot(tester, key, 'out_cafe');
-    await tester.tap(find.textContaining('밖으로 나가기'));
-    await wait(1);
+    await leave();
     // 편의점
     await goTo('store');
+    await wait(1.5);
     await shoot(tester, key, 'out_store');
-    await tester.tap(find.textContaining('장보기'));
-    await wait(.5);
+    await useProp('groceries');
     expect(p.food, greaterThan(3));
-    await tester.tap(find.textContaining('밖으로 나가기'));
-    await wait(1);
+    await leave();
     // 악기점 (기타 그림)
-    await walkToSpot('music'); // 10시: 문 닫힘 → 근처 버튼으로 다시
     state.clock = 14 * 60.0;
     await walkToSpot('music');
+    await wait(1.5);
+    expect(district.indoor, isTrue);
+    state.town!.walkTo(Town.center(4, 2));
+    await wait(3);
     await shoot(tester, key, 'out_music');
-    state.closePanelForTest();
-    await wait(1);
+    await leave();
     // 회사 (선배 추천으로 열림)
     p.flags.add('referral');
+    p.condition = 90;
+    p.hunger = 90.0;
+    p.hygiene = 90.0;
+    p.fatigue = 5.0;
     await goTo('office');
-    if (find.text('▶ 고마워').evaluate().isNotEmpty) {
-      await dismiss();
-      await wait(1);
-    }
-    await tester.tap(find.text('▶ 인턴 근무'));
-    await wait(.5);
+    await wait(1.5);
+    await useProp('work');
     await shoot(tester, key, 'out_office');
-    state.closePanelForTest();
-    await wait(1);
-    if (find.text('▶ 고마워').evaluate().isNotEmpty) await shoot(tester, key, 'out_story_minji');
-    await dismiss();
+    await leave();
     state.town!.arrivedAt = null;
     state.town!.goingTo = null;
     await walkToSpot('home');
