@@ -94,6 +94,10 @@ class _SettingsViewState extends State<SettingsView> {
         for (final (label, v) in const [('느리게', .6), ('보통', 1.0), ('빠르게', 1.5)])
           _chip(label, (s.daySpeed - v).abs() < .01, () => _set(() => s.daySpeed = v)),
       ]),
+      _row('초반 가이드', [
+        _chip('보이기', s.guide, () => _set(() => s.guide = true)),
+        _chip('끄기', !s.guide, () => _set(() => s.guide = false)),
+      ], note: '새 게임을 시작하면 알림으로 할 일을 하나씩 알려 줘요.'),
       _head('기타'),
       const SizedBox(height: 4),
       Wrap(

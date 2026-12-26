@@ -22,6 +22,9 @@ class Settings {
   /// 하루가 흐르는 빠르기 배율 (0.6 느리게, 1 보통, 1.5 빠르게).
   double daySpeed = 1;
 
+  /// 새 게임 초반 알림 가이드를 보일지.
+  bool guide = true;
+
   Map<String, Object> toJson() => {
     'sfx': sfx,
     'music': music,
@@ -29,6 +32,7 @@ class Settings {
     'closeUp': closeUp,
     'arrowsAlways': arrowsAlways,
     'daySpeed': daySpeed,
+    'guide': guide,
   };
 
   static Settings fromJson(Map<String, dynamic> j) {
@@ -45,6 +49,7 @@ class Settings {
     s.music = b('music', s.music);
     s.closeUp = b('closeUp', s.closeUp);
     s.arrowsAlways = b('arrowsAlways', s.arrowsAlways);
+    s.guide = b('guide', s.guide);
     return s;
   }
 

@@ -68,6 +68,12 @@ class Progress {
   int guitarCount = 0;
   int lastSeenMs = 0;
   bool seenIntro = false;
+
+  /// 초반 알림 가이드 단계. -1이면 가이드 없음 (예전 저장, 끈 경우), 끝나면 guideSteps.length.
+  int guideStep = -1;
+
+  /// 오늘 한 일을 남길 때 부르는 곳 (가이드가 듣는다). 저장하지 않는다.
+  void Function(String kind, String what)? onLog;
   int sideProject = 0; // 사이드 프로젝트 레벨
   int inspire = 1; // 쉬면 생기는 영감. 힌트를 공짜로 볼 수 있다.
   int todaySolved = 0;
@@ -216,6 +222,7 @@ class Progress {
   void log(String kind, [String what = '']) {
     todayLog.add('$kind|$what');
     if (todayLog.length > 80) todayLog.removeAt(0);
+    onLog?.call(kind, what);
   }
 
   /// 코인을 번다 (합계도 센다).
@@ -308,6 +315,7 @@ class Progress {
     'guitar': guitarCount,
     'lastSeen': lastSeenMs,
     'intro': seenIntro,
+    'guide': guideStep,
     'side': sideProject,
     'inspire': inspire,
     if (furni != null) 'furni': furni,
@@ -379,6 +387,7 @@ class Progress {
     p.guitarCount = (j['guitar'] as num?)?.toInt() ?? 0;
     p.lastSeenMs = (j['lastSeen'] as num?)?.toInt() ?? 0;
     p.seenIntro = j['intro'] == true;
+    p.guideStep = (j['guide'] as num?)?.toInt() ?? -1;
     p.sideProject = (j['side'] as num?)?.toInt() ?? 0;
     p.inspire = (j['inspire'] as num?)?.toInt() ?? 1;
     p.furni = j['furni'];

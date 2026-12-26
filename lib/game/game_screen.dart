@@ -30,6 +30,7 @@ import '../ui/joystick.dart';
 import '../ui/guitar_icon.dart';
 import '../model/look.dart';
 import 'assets.dart';
+import 'guide.dart';
 import 'guitar.dart';
 import 'iso.dart';
 import 'layout.dart';
@@ -112,6 +113,24 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   TownWalk? town;
   double _complainIn = 20;
 
+  // ───── 초반 알림 가이드 ─────
+  /// 알림 카드가 펼쳐져 있는지.
+  bool _guideOpen = false;
+
+  /// 다음 알림이 뜨기까지 남은 시간 (0 이하면 이미 떴다).
+  double _guideWait = 1.5;
+  double _guideOpenFor = 0;
+  double _walkAcc = 0, _runAcc = 0;
+  Offset? _lastPos;
+  double _time = 0;
+
+  // ───── 새 게임 인트로 (잠에서 깨어나기) ─────
+  int introStep = -1;
+  double introT = 0;
+
+  /// 눈꺼풀: 0 감음, 1 뜸.
+  double _lids = 0;
+
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
   bool rotateHintShown = false;
 
@@ -181,7 +200,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _applyFootprints();
       if (!RoomLayout.walkable(world.player.dx, world.player.dy)) world.player = RoomLayout.clampToFloor(world.player);
       _prepareRoom();
-      if (!p.seenIntro && p.day == 1) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
+      if (!p.seenIntro && p.day == 1 && p.guideStep < 0) p.minute = 19 * 60; // 첫날은 이사 온 날 밤
       clock = p.minute.toDouble();
       world.startPose(Pose.desk); // 첫 화면: 책상에서 코딩 중
     });
@@ -383,6 +402,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _tick(Duration elapsed) {
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .1);
     _last = elapsed;
+    _time += dt;
     if (art == null) return;
     world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
     world.gear = p.owned;
@@ -399,6 +419,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
         _arriveTown(spot);
       }
     }
+    _guideTick(dt);
+    _introTick(dt);
     if (started) {
       if (panel == Panel.none && act == null && world.pose != Pose.sleep && !world.decorating && !world.doodling) {
         clock += dt * DayClock.minutesPerSecond * settings.daySpeed;
@@ -572,7 +594,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       ..look = look
       ..poorStart = true
       ..money = 10
-      ..food = 3;
+      ..food = 3
+      ..guideStep = 0
+      ..hunger = 45
+      ..hygiene = 35
+      ..fatigue = 15;
     await art!.applyLook(look);
     if (!mounted) return;
     setState(() {
@@ -595,7 +621,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       pendingArrive = null;
       world.standUp();
       world.player = Iso.center(3, 5);
-      fresh.minute = 19 * 60; // 첫날은 이사 온 날 밤
+      fresh.minute = 8 * 60; // 이사 온 다음 날 아침, 알람에 깨어난다
       clock = fresh.minute.toDouble();
       eventQueue.clear();
       event = null;
@@ -618,10 +644,330 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     setState(() => panel = Panel.settings);
   }
 
+  // ───────── 초반 알림 가이드 ─────────
+
+  /// 지금 진행 중인 가이드 알림 (없으면 null).
+  GuideStep? get _guide =>
+      settings.guide && p.guideStep >= 0 && p.guideStep < guideSteps.length ? guideSteps[p.guideStep] : null;
+
+  /// 무언가 했다는 신호. 지금 알림의 할 일이면 끝내고 다음 알림을 준비한다.
+  void _guideHit(String kind, String what) {
+    final g = _guide;
+    if (g == null || !g.hit(kind, what)) return;
+    p.guideStep++;
+    if (g.reward > 0) p.earn(g.reward);
+    Sound.i.play('coin', volume: .4);
+    _guideOpen = false;
+    _guideWait = 2.4;
+    _walkAcc = 0;
+    _runAcc = 0;
+    _toast(g.reward > 0 ? '완료! ${g.done} +${g.reward}코인' : '완료! ${g.done}');
+    _save();
+  }
+
+  void _guideTick(double dt) {
+    final g = _guide;
+    if (g == null || !started || introStep >= 0) return;
+    final pos = town?.player ?? world.player;
+    final last = _lastPos;
+    if (last != null) {
+      final d = (pos - last).distance;
+      if (d < 30) {
+        _walkAcc += d;
+        if (_running) _runAcc += d;
+      }
+    }
+    _lastPos = pos;
+    if (g.id == 'walk' && _walkAcc > 70) _guideHit('walked', '');
+    if (g.id == 'run' && _runAcc > 50) _guideHit('ran', '');
+    if (_guideOpen) {
+      _guideOpenFor -= dt;
+      if (_guideOpenFor <= 0) setState(() => _guideOpen = false);
+    } else if (_guideWait > 0 && panel == Panel.none && act == null && menuFor == null) {
+      _guideWait -= dt;
+      if (_guideWait <= 0 && toast != null && toastLeft > .8) {
+        _guideWait = .2; // 완료 알림이 거의 사라질 때 다음 알림
+      } else if (_guideWait <= 0) {
+        Sound.i.play('page', volume: .5);
+        setState(() {
+          _guideOpen = true;
+          _guideOpenFor = 8;
+        });
+      }
+    }
+  }
+
+  /// 가이드 화살표가 가리킬 화면 자리.
+  Offset? _guideTargetScreen(GuideStep g) {
+    final t = g.target;
+    if (t == null) return null;
+    final tw = town;
+    if (t.startsWith('spot:')) {
+      if (tw == null || district.indoor) return null;
+      final id = t.substring(5);
+      final sp = townSpots().where((x) => x.id == id).toList();
+      if (sp.isEmpty) return null;
+      return tw.toScreen(sp.first.stand + const Offset(0, -24));
+    }
+    if (tw != null || world.inPov || world.decorating) return null;
+    final h = hotspotById(t);
+    if (h == null) return null;
+    return world.cam.rectToScreen(h.tap).topCenter;
+  }
+
+  List<Widget> _guideViews() {
+    final g = _guide;
+    if (g == null || _guideWait > 0 || panel != Panel.none || world.decorating) return const [];
+    final (icon, color) = guideSenders[g.from] ?? ('!', 0xff2a2230);
+    Widget badge(double size) => Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Color(color),
+        border: Border.all(color: Pal.ink),
+      ),
+      child: Text(icon, style: px(size * .5, bold: true, color: const Color(0xfff6eedd))),
+    );
+    return [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ValueListenableBuilder(
+            valueListenable: frame,
+            builder: (context, _, _) {
+              final at = _guideTargetScreen(g);
+              if (at == null || menuFor != null) return const SizedBox.shrink();
+              return CustomPaint(painter: _GuideArrow(at, _time));
+            },
+          ),
+        ),
+      ),
+      if (_guideOpen)
+        Positioned(
+          top: 8,
+          left: 176,
+          right: 176,
+          child: GestureDetector(
+            onTap: () => setState(() => _guideOpen = false),
+            child: Semantics(
+              button: true,
+              label: '알림 ${g.title}',
+              child: PixelBox(
+                fill: Pal.paper,
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    badge(26),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${g.from} · 지금', style: px(9, color: Pal.inkSoft, height: 1.2)),
+                          Text(g.title, style: px(13, bold: true, height: 1.3)),
+                          Text(g.body, style: px(10, height: 1.4)),
+                          const SizedBox(height: 3),
+                          Text('할 일 · ${g.todo}', style: px(10, bold: true, color: Pal.teal, height: 1.35)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        )
+      else
+        Positioned(
+          left: 8,
+          top: 50,
+          child: GestureDetector(
+            onTap: () => setState(() {
+              _guideOpen = true;
+              _guideOpenFor = 8;
+            }),
+            child: Semantics(
+              button: true,
+              label: '할 일 ${g.todo}',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 250),
+                child: PixelBox(
+                  fill: Pal.note,
+                  padding: const EdgeInsets.fromLTRB(5, 4, 7, 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      badge(16),
+                      const SizedBox(width: 5),
+                      Flexible(child: Text(g.todo, style: px(10, bold: true, height: 1.3))),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  // ───────── 새 게임 인트로 ─────────
+
+  static const _introLines = [
+    '삐비빅— 삐비빅— 삐비빅—',
+    '...으음. 벌써 아침이야?',
+    '낯선 천장. 아, 어제 이 원룸으로 이사 왔지.',
+    '책상 위 낡은 노트북. 어젯밤 켜 둔 코드가 그대로 떠 있어요.',
+    '그래. 나는 개발자다.',
+    '아직은 컴공 학생이지만, 오늘부터 하루씩. 진짜 개발자가 되어 보자.',
+  ];
+
+  void _startIntro() {
+    world.player = _standOf('bed');
+    world.startPose(Pose.sleep);
+    world.cam.focus = 'bed';
+    introT = 0;
+    _lids = 0;
+    Sound.i.play('tap', volume: .6);
+    setState(() => introStep = 0);
+  }
+
+  void _introNext() {
+    if (introStep < 0) return;
+    if (introT < .35) return; // 빨리 두 번 누르면 넘어가지 않게
+    Sound.i.play('page', volume: .35);
+    final next = introStep + 1;
+    if (next >= _introLines.length) {
+      _endIntro();
+      return;
+    }
+    if (next == 3) world.cam.focus = 'desk';
+    if (next == 4) world.cam.focus = null;
+    setState(() {
+      introStep = next;
+      introT = 0;
+    });
+  }
+
+  void _endIntro() {
+    if (introStep < 0) return;
+    world.cam.focus = null;
+    world.standUp();
+    world.player = _standOf('bed');
+    world.facing = Facing.front;
+    _lids = 1;
+    _guideWait = 1.4;
+    setState(() => introStep = -1);
+    _say('좋아, 일단 일어나자.', seconds: 2.6);
+    _save();
+  }
+
+  void _introTick(double dt) {
+    if (introStep < 0) return;
+    introT += dt;
+    final target = switch (introStep) {
+      0 => 0.0,
+      1 => introT < .5 ? .25 : (introT < .7 ? .05 : .45), // 한 번 깜빡
+      _ => 1.0,
+    };
+    _lids += (target - _lids) * (1 - exp(-dt * 3.2));
+  }
+
+  Widget _introView() {
+    final line = _introLines[introStep.clamp(0, _introLines.length - 1)];
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _introNext,
+        child: ValueListenableBuilder(
+          valueListenable: frame,
+          builder: (context, _, _) {
+            final shake = introStep == 0 ? sin(_time * 38) * 2.5 : 0.0;
+            return Stack(
+              children: [
+                Positioned.fill(child: CustomPaint(painter: _Eyelids(_lids))),
+                if (introStep == 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 110,
+                    child: Center(
+                      child: Transform.translate(
+                        offset: Offset(shake, 0),
+                        child: PixelBox(
+                          fill: const Color(0xff2a2836),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('08:00', style: px(26, bold: true, color: const Color(0xfff6eedd))),
+                              Text('알람 · 1교시 전에 일어나기', style: px(10, color: const Color(0xffb8b0c8))),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (introStep == 4)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 96,
+                    child: Opacity(
+                      opacity: (introT * 1.5).clamp(0.0, 1.0),
+                      child: Center(
+                        child: Text(
+                          '나는 개발자다.',
+                          style: px(30, bold: true, color: const Color(0xfff6eedd)).copyWith(
+                            shadows: const [Shadow(color: Color(0xff1c1826), offset: Offset(2, 2))],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 130,
+                  right: 130,
+                  bottom: 22,
+                  child: PixelBox(
+                    fill: Pal.paper,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(line, style: px(13, height: 1.45)),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Opacity(
+                            opacity: .5 + .5 * sin(_time * 4).abs(),
+                            child: Text('눌러서 계속 ▼', style: px(9, color: Pal.inkSoft)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 12,
+                  child: PixelButton(label: '건너뛰기', onTap: _endIntro, size: 10, fill: Pal.paperDark),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   // ───────── 입력 ─────────
 
   void _start() {
     _needAt = clock;
+    p.onLog = _guideHit;
+    _guideWait = 1.5;
+    _guideOpen = false;
     setState(() {
       started = true;
       world.standUp();
@@ -634,7 +980,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       _say('없는 동안 사이드 프로젝트가 $income코인을 벌었어요.', seconds: 4);
     } else if (!p.seenIntro) {
       p.seenIntro = true;
-      _say('이사 온 첫날 밤. 비가 오네. 뭐부터 해 볼까?', seconds: 4.5);
+      if (p.guideStep == 0) {
+        _startIntro();
+      } else {
+        _say('이사 온 첫날 밤. 비가 오네. 뭐부터 해 볼까?', seconds: 4.5);
+      }
     } else {
       _say('D${p.day}, ${DayClock.format(clock.floor())}. 천천히 시작하자.');
     }
@@ -1101,6 +1451,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
   void _endDay({required bool slept}) {
     if (panel == Panel.summary) return;
     sleptTonight = slept;
+    if (slept) _guideHit('slept', '');
     if (!slept) {
       world.startPose(Pose.sleep);
       fadeTarget = .85;
@@ -1276,6 +1627,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     _spend(a.minutes);
     Sound.i.play('ok', volume: .4);
     setState(() => placeResult = text);
+    _guideHit('place', a.id);
     if (beats.isNotEmpty) {
       for (final b in beats) {
         eventQueue.add(
@@ -1441,6 +1793,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       return;
     }
     if (id == 'bus') {
+      _guideHit('busstop', '');
       busHere = district.id;
       Sound.i.play('ok', volume: .3);
       setState(() {
@@ -1495,6 +1848,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     act = TimedActivity(1, () {
       fadeTarget = 0;
       setState(() => town = null);
+      _guideHit('home', '');
       _applyFootprints(); // 밖에서 산 가구(기타 등)를 방에 들인다
       world.pose = Pose.idle;
       world.player = _standOf('door');
@@ -2017,6 +2371,7 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
     Sound.i.play('ok', volume: .5);
     _say('마음에 드는 방이 됐어요.');
+    _guideHit('decor', '');
     _save();
   }
 
@@ -2268,14 +2623,17 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 onCancel: () => setState(() => creating = false),
               ),
             ),
-          if (started && !_inMonitor) _hud(),
-          if (started && !_inMonitor) ..._controls(),
-          if (started && panel == Panel.none && !world.decorating && !world.doodling) _settingsButton(),
+          if (started && !_inMonitor && introStep < 0) _hud(),
+          if (started && !_inMonitor && introStep < 0) ..._controls(),
+          if (started && !_inMonitor && introStep < 0) ..._guideViews(),
+          if (started && panel == Panel.none && !world.decorating && !world.doodling && introStep < 0)
+            _settingsButton(),
           if (started && panel == Panel.none && !world.decorating) _bubble(),
           if (world.decorating) ..._decorBar(),
           if (world.doodling) ..._doodleBar(),
           if (started && panel == Panel.none && !world.doodling) _backButton(),
           if (toast != null && !_inMonitor) _toastView(),
+          if (introStep >= 0) _introView(),
           if (panel == Panel.notebook)
             Positioned(
               left: 170,
@@ -2868,7 +3226,10 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final monitor = MonitorView(
       hooks: _monitorHooks,
       app: monitorApp,
-      onApp: (a) => setState(() => monitorApp = a),
+      onApp: (a) {
+        setState(() => monitorApp = a);
+        if (a != null) _guideHit('app', a);
+      },
       overlay: overlay,
       overlayPath: path,
       onOverlayBack: () {
@@ -2993,6 +3354,78 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
       ),
     );
   }
+}
+
+/// 가이드 화살표: 할 일 자리 위에서 통통 튀는 노란 화살표. 화면 밖이면 가장자리에 붙는다.
+class _GuideArrow extends CustomPainter {
+  _GuideArrow(this.at, this.t);
+  final Offset at;
+  final double t;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final x = at.dx.clamp(24.0, s.width - 24);
+    final y = at.dy.clamp(40.0, s.height - 60);
+    final bob = (sin(t * 5) * 4).roundToDouble();
+    final tip = Offset(x.roundToDouble(), (y - 4 + bob).roundToDouble());
+    final p = Paint()..isAntiAlias = false;
+    final path = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx - 10, tip.dy - 10)
+      ..lineTo(tip.dx - 4, tip.dy - 10)
+      ..lineTo(tip.dx - 4, tip.dy - 22)
+      ..lineTo(tip.dx + 4, tip.dy - 22)
+      ..lineTo(tip.dx + 4, tip.dy - 10)
+      ..lineTo(tip.dx + 10, tip.dy - 10)
+      ..close();
+    c.drawPath(path.shift(const Offset(1, 2)), p..color = const Color(0x66000000));
+    c.drawPath(path, p..color = const Color(0xfff2c879));
+    c.drawPath(
+      path,
+      p
+        ..color = const Color(0xff2a2230)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GuideArrow old) => old.at != at || old.t != t;
+}
+
+/// 잠에서 깨는 눈꺼풀: 위아래에서 닫혀 있다가 열린다.
+class _Eyelids extends CustomPainter {
+  _Eyelids(this.open);
+  final double open;
+
+  @override
+  void paint(Canvas c, Size s) {
+    if (open >= .995) return;
+    final p = Paint()..color = const Color(0xff0c0a12);
+    final half = s.height / 2 + 8;
+    final lid = half * (1 - open);
+    final curve = 26 * open;
+    final top = Path()..moveTo(0, 0);
+    final bottom = Path()..moveTo(0, s.height);
+    const step = 8.0;
+    for (var x = 0.0; x <= s.width + step; x += step) {
+      final k = sin(pi * (x / s.width).clamp(0.0, 1.0));
+      top.lineTo(x, (lid + curve * (1 - k) * .9).roundToDouble());
+      bottom.lineTo(x, (s.height - lid - curve * (1 - k) * .9).roundToDouble());
+    }
+    top
+      ..lineTo(s.width, 0)
+      ..close();
+    bottom
+      ..lineTo(s.width, s.height)
+      ..close();
+    c.drawPath(top, p);
+    c.drawPath(bottom, p);
+    c.drawRect(Offset.zero & s, Paint()..color = Color.fromRGBO(12, 10, 18, (1 - open) * .5));
+  }
+
+  @override
+  bool shouldRepaint(_Eyelids old) => old.open != open;
 }
 
 /// 버스 노선도: 네 구역을 잇는 줄, 지금 자리, 잠긴 곳.
