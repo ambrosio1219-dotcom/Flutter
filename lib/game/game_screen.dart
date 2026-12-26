@@ -27,6 +27,7 @@ import '../ui/faces.dart';
 import '../ui/creator.dart';
 import '../ui/guitar_view.dart';
 import '../ui/joystick.dart';
+import '../ui/guitar_icon.dart';
 import '../model/look.dart';
 import 'assets.dart';
 import 'guitar.dart';
@@ -853,6 +854,13 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     });
   }
 
+  GuitarModel? _guitarOf(String id) {
+    for (final g in guitarModels) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
   /// 지금 드는 기타. 고른 게 없으면 가진 것 중 가장 좋은 것.
   GuitarModel _guitarModel() {
     if (p.guitar.isNotEmpty && (owns(p, p.guitar))) return guitarModel(p.guitar);
@@ -1368,6 +1376,14 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
               child: ClipRect(
                 child: RawImage(image: img, fit: BoxFit.cover, filterQuality: FilterQuality.none),
               ),
+            )
+          else if (pl.id == 'music')
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: RoomLayout.width / 2,
+              child: CustomPaint(painter: GuitarWall({...p.owned})),
             ),
           Positioned(
             left: RoomLayout.width / 2 + 8,
@@ -1429,8 +1445,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                               ),
                               child: Row(
                                 children: [
-                                  Expanded(child: Text('▶ ${a.label}', style: px(12, bold: true))),
-                                  Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
+                                  if (_guitarOf(a.id) != null) ...[
+                                    SizedBox(
+                                      width: 14,
+                                      height: 28,
+                                      child: CustomPaint(painter: GuitarIcon(_guitarOf(a.id)!)),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('▶ ${a.label}', style: px(12, bold: true)),
+                                        Text('${a.minutes}분 · ${a.hint}', style: px(9, color: Pal.inkSoft)),
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

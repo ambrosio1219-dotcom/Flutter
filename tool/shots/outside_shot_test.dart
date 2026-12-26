@@ -155,6 +155,15 @@ void main() {
     expect(p.food, greaterThan(3));
     await tester.tap(find.textContaining('밖으로 나가기'));
     await wait(1);
+    // 악기점 (기타 그림)
+    await walkToSpot('music'); // 10시: 문 닫힘 → 근처 버튼으로 다시
+    state.clock = 14 * 60.0;
+    await walkToSpot('music');
+    await shoot(tester, key, 'out_music');
+    await tester.ensureVisible(find.textContaining('밖으로 나가기'));
+    await wait(.3);
+    await tester.tap(find.textContaining('밖으로 나가기'));
+    await wait(1);
     // 회사 (선배 추천으로 열림)
     p.flags.add('referral');
     await goTo('office');

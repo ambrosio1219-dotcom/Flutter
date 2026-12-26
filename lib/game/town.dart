@@ -194,7 +194,7 @@ class TownWalk {
 
   /// 화면 가운데 (사람을 따라간다).
   Offset cam = Town.center(2, 5);
-  static const double zoom = 1.35;
+  static const double zoom = 2.2; // 동네 일부만 크게 보이고, 걸으면 따라간다
   static const double screenW = 720, screenH = 360;
 
   /// 동네에서 사람 그림 크기 (집 안 = 1). 건물·길과 비율을 맞춘다.

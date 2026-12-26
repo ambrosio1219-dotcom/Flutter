@@ -21,6 +21,8 @@ import 'desk_hub.dart';
 import 'faces.dart';
 import 'ide.dart';
 import 'pixel.dart';
+import '../game/guitar.dart';
+import 'guitar_icon.dart';
 
 /// 모니터 안에서 게임에 부탁하는 일들.
 class MonitorHooks {
@@ -1497,6 +1499,11 @@ class _ItemPreview extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
+    final gtr = guitarModels.where((g) => g.id == id);
+    if (gtr.isNotEmpty) {
+      GuitarIcon(gtr.first).paint(c, s);
+      return;
+    }
     final deco = decorItems.where((d) => d.id == id);
     if (deco.isNotEmpty) {
       final d = deco.first;
