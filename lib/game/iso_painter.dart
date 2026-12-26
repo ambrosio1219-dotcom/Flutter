@@ -82,25 +82,51 @@ Color _shade(Color c, double k) => Color.fromARGB(
 
 const _ink = Color(0xff2a2233);
 
-/// 비스듬한 방의 붓. 계단처럼 또렷한 픽셀 선이 나오게 안티에일리어싱을 끈다.
+/// 비스듬한 방의 붓.
+/// [hd]가 켜져 있으면 부드러운 가장자리, 면마다 명암 그라데이션, 바닥에 닿는 그림자를 그린다.
+/// 꺼져 있으면 예전처럼 계단 같은 또렷한 픽셀 선.
 class IsoPen {
   IsoPen(this.c);
   final Canvas c;
 
+  /// 고화질 그림 (부드러운 명암과 그림자).
+  static bool hd = true;
+
   static Paint _p(Color col) => Paint()
     ..color = col
-    ..isAntiAlias = false;
+    ..isAntiAlias = hd;
 
-  void poly(List<Offset> pts, Color col) {
-    final path = Path()..moveTo(pts[0].dx.roundToDouble(), pts[0].dy.roundToDouble());
+  static double _r(double v) => hd ? v : v.roundToDouble();
+
+  Path _path(List<Offset> pts) {
+    final path = Path()..moveTo(_r(pts[0].dx), _r(pts[0].dy));
     for (final p in pts.skip(1)) {
-      path.lineTo(p.dx.roundToDouble(), p.dy.roundToDouble());
+      path.lineTo(_r(p.dx), _r(p.dy));
     }
-    path.close();
-    c.drawPath(path, _p(col));
+    return path..close();
   }
 
-  void line(Offset a, Offset b, Color col) {
+  void poly(List<Offset> pts, Color col) => c.drawPath(_path(pts), _p(col));
+
+  /// 위에서 아래로 (또는 a에서 b로) 색이 변하는 면.
+  void polyGrad(List<Offset> pts, Offset a, Offset b, Color ca, Color cb) {
+    if (!hd) {
+      poly(pts, Color.lerp(ca, cb, .5)!);
+      return;
+    }
+    c.drawPath(
+      _path(pts),
+      Paint()
+        ..isAntiAlias = true
+        ..shader = Gradient.linear(a, b, [ca, cb]),
+    );
+  }
+
+  void line(Offset a, Offset b, Color col, [double w = 1]) {
+    if (hd) {
+      c.drawLine(a, b, _p(col.withValues(alpha: col.a * .8))..strokeWidth = w * .75);
+      return;
+    }
     c.drawLine(
       Offset(a.dx.roundToDouble() + .5, a.dy.roundToDouble() + .5),
       Offset(b.dx.roundToDouble() + .5, b.dy.roundToDouble() + .5),
@@ -108,8 +134,30 @@ class IsoPen {
     );
   }
 
-  void dot(Offset a, Color col, [double w = 1, double h = 1]) =>
-      c.drawRect(Rect.fromLTWH(a.dx.roundToDouble(), a.dy.roundToDouble(), w, h), _p(col));
+  void dot(Offset a, Color col, [double w = 1, double h = 1]) {
+    if (hd) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(a.dx, a.dy, w, h), Radius.circular(min(w, h) * .3)), _p(col));
+      return;
+    }
+    c.drawRect(Rect.fromLTWH(a.dx.roundToDouble(), a.dy.roundToDouble(), w, h), _p(col));
+  }
+
+  /// 바닥에 닿은 물건 밑의 부드러운 그림자. 창이 왼쪽 벽에 있어 오른쪽 앞으로 길게 진다.
+  void floorShadow(double x0, double y0, double x1, double y1, double height) {
+    if (!hd) return;
+    final p = Iso.p;
+    final reach = (height / 60).clamp(.1, .7);
+    for (var i = 0; i < 3; i++) {
+      final g = .05 + i * .07;
+      final a = [.16, .09, .05][i];
+      poly([
+        p(x0 - g * .4, y0 + g * .2),
+        p(x1 + g + reach, y0 + g * .2),
+        p(x1 + g + reach, y1 + g + reach * .5),
+        p(x0 - g * .4, y1 + g + reach * .5),
+      ], Color.fromRGBO(20, 12, 24, a));
+    }
+  }
 
   /// 상자 하나. 윗면, 왼쪽 앞면(gy 끝), 오른쪽 앞면(gx 끝)을 칠하고 테두리를 두른다.
   void box(
@@ -129,19 +177,61 @@ class IsoPen {
     final l = left ?? col;
     final r = right ?? _shade(col, .78);
     final p = Iso.p;
-    poly([p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)], l);
-    poly([p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], r);
-    poly([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], t);
+    if (!hd) {
+      poly([p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)], l);
+      poly([p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], r);
+      poly([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], t);
+      if (outline) {
+        final o = _ink.withValues(alpha: .55);
+        line(p(x0, y0, z1), p(x1, y0, z1), o);
+        line(p(x0, y0, z1), p(x0, y1, z1), o);
+        line(p(x0, y1, z1), p(x0, y1, z0), o);
+        line(p(x1, y0, z1), p(x1, y0, z0), o);
+        line(p(x0, y1, z0), p(x1, y1, z0), o);
+        line(p(x1, y1, z0), p(x1, y0, z0), o);
+        line(p(x1, y1, z1), p(x1, y1, z0), _shade(t, 1.08));
+      }
+      return;
+    }
+    final h = z1 - z0;
+    if (z0 <= .5 && h > 3 && outline) floorShadow(x0, y0, x1, y1, h);
+    // 앞면들: 위는 밝고 아래로 갈수록 어두워진다 (바닥 쪽 그늘).
+    final dim = h > 6 ? .8 : .92;
+    polyGrad(
+      [p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)],
+      p(x0, y1, z1),
+      p(x0, y1, z0),
+      _shade(l, 1.06),
+      _shade(l, dim),
+    );
+    polyGrad(
+      [p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)],
+      p(x1, y1, z1),
+      p(x1, y1, z0),
+      _shade(r, 1.02),
+      _shade(r, dim - .04),
+    );
+    // 윗면: 창 쪽(왼쪽 뒤)이 밝다.
+    polyGrad(
+      [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)],
+      p(x0, y0, z1),
+      p(x1, y1, z1),
+      _shade(t, 1.08),
+      _shade(t, .97),
+    );
     if (outline) {
-      final o = _ink.withValues(alpha: .55);
+      final o = _ink.withValues(alpha: .32);
       line(p(x0, y0, z1), p(x1, y0, z1), o);
       line(p(x0, y0, z1), p(x0, y1, z1), o);
       line(p(x0, y1, z1), p(x0, y1, z0), o);
       line(p(x1, y0, z1), p(x1, y0, z0), o);
       line(p(x0, y1, z0), p(x1, y1, z0), o);
       line(p(x1, y1, z0), p(x1, y0, z0), o);
-      // 앞 모서리 밝은 선
-      line(p(x1, y1, z1), p(x1, y1, z0), _shade(t, 1.08));
+      // 모서리에 맺힌 빛
+      final hi = _shade(t, 1.25).withValues(alpha: .7);
+      line(p(x0, y1, z1), p(x1, y1, z1), hi);
+      line(p(x1, y1, z1), p(x1, y0, z1), hi.withValues(alpha: .45));
+      line(p(x1, y1, z1), p(x1, y1, z0), _shade(t, 1.1).withValues(alpha: .5));
     }
   }
 }
@@ -212,43 +302,47 @@ class IsoPainter {
     // 방 아래 받침 (방이 상자처럼 떠 보이게)
     pen.poly([p(0, rw, 0), p(cw, rw, 0), p(cw, rw, -14), p(0, rw, -14)], const Color(0xff2e2538));
     pen.poly([p(cw, 0, 0), p(cw, rw, 0), p(cw, rw, -14), p(cw, 0, -14)], const Color(0xff241d2c));
-    // 바닥
-    pen.poly([p(0, 0), p(cw, 0), p(cw, rw), p(0, rw)], pal.floor);
-    // 마루 널: gx 방향으로 길게, 이음매는 엇갈리게
-    for (var y = 0.0; y <= rw; y += .5) {
-      pen.line(p(0, y), p(cw, y), pal.floorLine);
-    }
-    for (var row = 0; row < Iso.rows * 2; row++) {
-      final y0 = row * .5, y1 = y0 + .5;
-      for (var x = (row % 3) * .7 + .4; x < cw; x += 2.1) {
-        pen.line(p(x, y0), p(x, y1), pal.floorLine);
+    if (IsoPen.hd) {
+      c.drawPicture(_floorPicture());
+    } else {
+      // 바닥
+      pen.poly([p(0, 0), p(cw, 0), p(cw, rw), p(0, rw)], pal.floor);
+      // 마루 널: gx 방향으로 길게, 이음매는 엇갈리게
+      for (var y = 0.0; y <= rw; y += .5) {
+        pen.line(p(0, y), p(cw, y), pal.floorLine);
       }
-      // 널마다 살짝 다른 밝기
-      if (row % 4 == 1) {
-        pen.poly([p(0, y0 + .05), p(cw, y0 + .05), p(cw, y1 - .05), p(0, y1 - .05)], _shade(pal.floor, 1.04));
+      for (var row = 0; row < Iso.rows * 2; row++) {
+        final y0 = row * .5, y1 = y0 + .5;
+        for (var x = (row % 3) * .7 + .4; x < cw; x += 2.1) {
+          pen.line(p(x, y0), p(x, y1), pal.floorLine);
+        }
+        // 널마다 살짝 다른 밝기
+        if (row % 4 == 1) {
+          pen.poly([p(0, y0 + .05), p(cw, y0 + .05), p(cw, y1 - .05), p(0, y1 - .05)], _shade(pal.floor, 1.04));
+        }
       }
-    }
-    // 벽 그림자 (벽 쪽 바닥이 살짝 어둡게)
-    pen.poly([p(0, 0), p(cw, 0), p(cw, .35), p(.35, .35), p(.35, rw), p(0, rw)], const Color(0x22000000));
+      // 벽 그림자 (벽 쪽 바닥이 살짝 어둡게)
+      pen.poly([p(0, 0), p(cw, 0), p(cw, .35), p(.35, .35), p(.35, rw), p(0, rw)], const Color(0x22000000));
 
-    // 왼쪽 벽 (gx = 0)
-    const H = Iso.wallH;
-    pen.poly([p(0, 0, 0), p(0, rw, 0), p(0, rw, H), p(0, 0, H)], _shade(pal.wall, 1.06));
-    for (var y = .25; y < rw; y += .5) {
-      pen.poly([p(0, y, 8), p(0, y + .12, 8), p(0, y + .12, H), p(0, y, H)], _shade(pal.wallStripe, 1.06));
+      // 왼쪽 벽 (gx = 0)
+      const H = Iso.wallH;
+      pen.poly([p(0, 0, 0), p(0, rw, 0), p(0, rw, H), p(0, 0, H)], _shade(pal.wall, 1.06));
+      for (var y = .25; y < rw; y += .5) {
+        pen.poly([p(0, y, 8), p(0, y + .12, 8), p(0, y + .12, H), p(0, y, H)], _shade(pal.wallStripe, 1.06));
+      }
+      // 오른쪽 벽 (gy = 0)
+      pen.poly([p(0, 0, 0), p(cw, 0, 0), p(cw, 0, H), p(0, 0, H)], _shade(pal.wall, .9));
+      for (var x = .25; x < cw; x += .5) {
+        pen.poly([p(x, 0, 8), p(x + .12, 0, 8), p(x + .12, 0, H), p(x, 0, H)], _shade(pal.wallStripe, .9));
+      }
+      // 걸레받이
+      pen.poly([p(0, 0, 0), p(0, rw, 0), p(0, rw, 8), p(0, 0, 8)], pal.base);
+      pen.poly([p(0, 0, 0), p(cw, 0, 0), p(cw, 0, 8), p(0, 0, 8)], _shade(pal.base, .85));
+      // 벽 윗단 (잘린 벽 두께)
+      pen.poly([p(0, 0, H), p(cw, 0, H), p(cw + .12, -.12, H), p(-.12, -.12, H)], const Color(0xff2e2538));
+      pen.poly([p(0, 0, H), p(-.12, -.12, H), p(-.12, rw, H), p(0, rw, H)], const Color(0xff3a3046));
+      pen.line(p(0, 0, 0), p(0, 0, H), _shade(pal.wall, .7));
     }
-    // 오른쪽 벽 (gy = 0)
-    pen.poly([p(0, 0, 0), p(cw, 0, 0), p(cw, 0, H), p(0, 0, H)], _shade(pal.wall, .9));
-    for (var x = .25; x < cw; x += .5) {
-      pen.poly([p(x, 0, 8), p(x + .12, 0, 8), p(x + .12, 0, H), p(x, 0, H)], _shade(pal.wallStripe, .9));
-    }
-    // 걸레받이
-    pen.poly([p(0, 0, 0), p(0, rw, 0), p(0, rw, 8), p(0, 0, 8)], pal.base);
-    pen.poly([p(0, 0, 0), p(cw, 0, 0), p(cw, 0, 8), p(0, 0, 8)], _shade(pal.base, .85));
-    // 벽 윗단 (잘린 벽 두께)
-    pen.poly([p(0, 0, H), p(cw, 0, H), p(cw + .12, -.12, H), p(-.12, -.12, H)], const Color(0xff2e2538));
-    pen.poly([p(0, 0, H), p(-.12, -.12, H), p(-.12, rw, H), p(0, rw, H)], const Color(0xff3a3046));
-    pen.line(p(0, 0, 0), p(0, 0, H), _shade(pal.wall, .7));
 
     // 창문 (왼쪽 벽)
     final w = windowFeature;
@@ -360,6 +454,171 @@ class IsoPainter {
       ], [const Color(0xff7fd1b9), const Color(0xfff2c879), const Color(0xff9aa8ff), const Color(0xffe58a9a)][i]);
     }
     pen.box(4.1, 0, 5.9, .3, 94, 97, const Color(0xff8a6a4a), outline: false);
+  }
+
+  static Picture? _floorPic;
+  static int _floorLevel = -1;
+
+  /// 바닥과 벽은 거의 바뀌지 않으니 한 번 그려 두고 매 프레임 다시 쓴다.
+  Picture _floorPicture() {
+    final lv = s.level.clamp(0, 2);
+    final cached = _floorPic;
+    if (cached != null && _floorLevel == lv) return cached;
+    final rec = PictureRecorder();
+    final cc = Canvas(rec);
+    _hdFloorAndWalls(cc, IsoPen(cc));
+    _floorPic?.dispose();
+    _floorLevel = lv;
+    return _floorPic = rec.endRecording();
+  }
+
+  /// 고화질 바닥과 벽: 널마다 다른 결, 벽 모서리와 바닥 이음매의 그늘, 위아래 명암.
+  void _hdFloorAndWalls(Canvas c, IsoPen pen) {
+    final p = Iso.p;
+    const cw = Iso.cols * 1.0, rw = Iso.rows * 1.0;
+    const H = Iso.wallH;
+    // 바닥: 창 쪽이 밝고 먼 구석이 어둡다
+    pen.polyGrad(
+      [p(0, 0), p(cw, 0), p(cw, rw), p(0, rw)],
+      p(0, rw * .45),
+      p(cw, rw),
+      _shade(pal.floor, 1.1),
+      _shade(pal.floor, .86),
+    );
+    // 마루 널
+    final rnd = Random(7);
+    for (var row = 0; row < Iso.rows * 2; row++) {
+      final y0 = row * .5, y1 = y0 + .5;
+      var x = -((row * 37) % 9) * .2;
+      while (x < cw) {
+        final len = 1.6 + rnd.nextDouble() * 1.4;
+        final xa = max(0.0, x), xb = min(cw, x + len);
+        final tone = rnd.nextDouble();
+        final col = tone < .5
+            ? Color.fromRGBO(0, 0, 0, .03 + tone * .08)
+            : Color.fromRGBO(255, 236, 210, .02 + (tone - .5) * .07);
+        pen.poly([p(xa, y0), p(xb, y0), p(xb, y1), p(xa, y1)], col);
+        // 나뭇결
+        for (var k = 0; k < 2; k++) {
+          final gy = y0 + .14 + k * .2 + rnd.nextDouble() * .05;
+          final ga = xa + rnd.nextDouble() * .3, gb = xb - rnd.nextDouble() * .3;
+          if (gb > ga) pen.line(p(ga, gy), p(gb, gy), Color.fromRGBO(60, 36, 20, .07), .8);
+        }
+        if (x + len < cw) pen.line(p(x + len, y0), p(x + len, y1), pal.floorLine.withValues(alpha: .55));
+        x += len;
+      }
+      pen.line(p(0, y1), p(cw, y1), pal.floorLine.withValues(alpha: .45));
+    }
+    // 벽 쪽 바닥 그늘 (두 벽을 따라)
+    pen.polyGrad(
+      [p(0, 0), p(cw, 0), p(cw, .8), p(0, .8)],
+      p(0, 0),
+      p(0, .8),
+      const Color(0x44100818),
+      const Color(0x00100818),
+    );
+    pen.polyGrad(
+      [p(0, 0), p(.8, 0), p(.8, rw), p(0, rw)],
+      p(0, 0),
+      p(.8, 0),
+      const Color(0x44100818),
+      const Color(0x00100818),
+    );
+
+    // 왼쪽 벽 (gx = 0): 위가 살짝 어둡고 아래로 밝아진다
+    pen.polyGrad(
+      [p(0, 0, 0), p(0, rw, 0), p(0, rw, H), p(0, 0, H)],
+      p(0, rw / 2, H),
+      p(0, rw / 2, 0),
+      _shade(pal.wall, .92),
+      _shade(pal.wall, 1.12),
+    );
+    for (var y = .25; y < rw; y += .5) {
+      pen.poly([p(0, y, 8), p(0, y + .12, 8), p(0, y + .12, H), p(0, y, H)], pal.wallStripe.withValues(alpha: .45));
+    }
+    // 오른쪽 벽 (gy = 0): 빛을 덜 받아 조금 더 어둡다
+    pen.polyGrad(
+      [p(0, 0, 0), p(cw, 0, 0), p(cw, 0, H), p(0, 0, H)],
+      p(cw / 2, 0, H),
+      p(cw / 2, 0, 0),
+      _shade(pal.wall, .8),
+      _shade(pal.wall, .98),
+    );
+    for (var x = .25; x < cw; x += .5) {
+      pen.poly([
+        p(x, 0, 8),
+        p(x + .12, 0, 8),
+        p(x + .12, 0, H),
+        p(x, 0, H),
+      ], _shade(pal.wallStripe, .9).withValues(alpha: .45));
+    }
+    // 걸레받이
+    pen.polyGrad(
+      [p(0, 0, 0), p(0, rw, 0), p(0, rw, 8), p(0, 0, 8)],
+      p(0, 0, 8),
+      p(0, 0, 0),
+      _shade(pal.base, 1.15),
+      pal.base,
+    );
+    pen.polyGrad(
+      [p(0, 0, 0), p(cw, 0, 0), p(cw, 0, 8), p(0, 0, 8)],
+      p(0, 0, 8),
+      p(0, 0, 0),
+      _shade(pal.base, 1.0),
+      _shade(pal.base, .8),
+    );
+    pen.line(p(0, 0, 8), p(0, rw, 8), _shade(pal.base, 1.4).withValues(alpha: .6));
+    pen.line(p(0, 0, 8), p(cw, 0, 8), _shade(pal.base, 1.3).withValues(alpha: .5));
+    // 벽 아래 그늘 (바닥과 만나는 곳)
+    pen.polyGrad(
+      [p(0, 0, 8), p(0, rw, 8), p(0, rw, 26), p(0, 0, 26)],
+      p(0, 0, 8),
+      p(0, 0, 26),
+      const Color(0x30100818),
+      const Color(0x00100818),
+    );
+    pen.polyGrad(
+      [p(0, 0, 8), p(cw, 0, 8), p(cw, 0, 26), p(0, 0, 26)],
+      p(0, 0, 8),
+      p(0, 0, 26),
+      const Color(0x30100818),
+      const Color(0x00100818),
+    );
+    // 벽 모서리 그늘
+    pen.polyGrad(
+      [p(0, 0, 0), p(.9, 0, 0), p(.9, 0, H), p(0, 0, H)],
+      p(0, 0, 40),
+      p(.9, 0, 40),
+      const Color(0x38100818),
+      const Color(0x00100818),
+    );
+    pen.polyGrad(
+      [p(0, 0, 0), p(0, .9, 0), p(0, .9, H), p(0, 0, H)],
+      p(0, 0, 40),
+      p(0, .9, 40),
+      const Color(0x30100818),
+      const Color(0x00100818),
+    );
+    // 천장 쪽 그늘
+    pen.polyGrad(
+      [p(0, 0, H - 26), p(cw, 0, H - 26), p(cw, 0, H), p(0, 0, H)],
+      p(0, 0, H),
+      p(0, 0, H - 26),
+      const Color(0x2a100818),
+      const Color(0x00100818),
+    );
+    pen.polyGrad(
+      [p(0, 0, H - 26), p(0, rw, H - 26), p(0, rw, H), p(0, 0, H)],
+      p(0, 0, H),
+      p(0, 0, H - 26),
+      const Color(0x22100818),
+      const Color(0x00100818),
+    );
+    // 벽 윗단 (잘린 벽 두께)
+    pen.poly([p(0, 0, H), p(cw, 0, H), p(cw + .12, -.12, H), p(-.12, -.12, H)], const Color(0xff2e2538));
+    pen.poly([p(0, 0, H), p(-.12, -.12, H), p(-.12, rw, H), p(0, rw, H)], const Color(0xff3a3046));
+    pen.line(p(0, 0, H), p(cw, 0, H), const Color(0x55ffffff), .6);
+    pen.line(p(0, 0, H), p(0, rw, H), const Color(0x55ffffff), .6);
   }
 
   /// 창유리를 감싸는 사각형 (하늘을 이 안에 그리고 창 모양으로 자른다).

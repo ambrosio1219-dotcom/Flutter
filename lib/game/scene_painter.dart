@@ -38,6 +38,7 @@ class ScenePainter extends CustomPainter {
     final light = DayClock.daylight(m.round());
     final iso = _iso();
     iso.paintRoom(canvas, (c, g) => _sky(c, m, light, g: g));
+    if (IsoPen.hd) _windowShaft(canvas, light);
     if (world.decor.containsKey('lights')) _stringLights(canvas, light);
     _actors(canvas);
     _tint(canvas, light);
@@ -524,18 +525,26 @@ class ScenePainter extends CustomPainter {
 
   void _sprite(Canvas c, String name, Offset feet, {bool flip = false, double alpha = 1}) {
     final mine = art.playerFrames[name];
-    final src = mine ?? art.frames[name];
+    var src = mine ?? art.frames[name];
     if (src == null) return;
-    final sheet = mine != null ? art.playerSheet! : art.sheet;
-    final dst = Rect.fromLTWH(
-      (feet.dx - src.width / 2).roundToDouble(),
-      (feet.dy - src.height).roundToDouble(),
-      src.width,
-      src.height,
-    );
+    var sheet = mine != null ? art.playerSheet! : art.sheet;
+    final hdSheet = mine != null ? art.playerSheetHd : art.sheetHd;
+    final hd = IsoPen.hd && hdSheet != null;
+    final dst = hd
+        ? Rect.fromLTWH(feet.dx - src.width / 2, feet.dy - src.height, src.width, src.height)
+        : Rect.fromLTWH(
+            (feet.dx - src.width / 2).roundToDouble(),
+            (feet.dy - src.height).roundToDouble(),
+            src.width,
+            src.height,
+          );
+    if (hd) {
+      sheet = hdSheet;
+      src = Rect.fromLTWH(src.left * 4, src.top * 4, src.width * 4, src.height * 4);
+    }
     final p = Paint()
-      ..filterQuality = FilterQuality.none
-      ..isAntiAlias = false;
+      ..filterQuality = hd ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = hd;
     if (alpha < 1) p.color = Color.fromRGBO(0, 0, 0, alpha);
     if (flip) {
       c.save();
@@ -549,6 +558,17 @@ class ScenePainter extends CustomPainter {
   }
 
   void _shadow(Canvas c, Offset feet, double w) {
+    if (IsoPen.hd) {
+      c.drawOval(
+        Rect.fromCenter(center: feet + const Offset(1.5, -.5), width: w + 4, height: 7),
+        Paint()
+          ..shader = ui.Gradient.radial(feet + const Offset(1.5, -.5), w / 2 + 2, [
+            const Color(0x55201018),
+            const Color(0x00201018),
+          ]),
+      );
+      return;
+    }
     final p = Paint()..color = const Color(0x33201010);
     c.drawRect(Rect.fromLTWH(feet.dx - w / 2 + 2, feet.dy - 2, w - 4, 3), p);
     c.drawRect(Rect.fromLTWH(feet.dx - w / 2, feet.dy - 1, w, 1), p);
@@ -618,7 +638,9 @@ class ScenePainter extends CustomPainter {
         () {
           final f = w.frame();
           _shadow(c, w.player, 22);
-          final bob = w.pose == Pose.walk && (w.walkPhase.floor() % 2 == 1) ? -1.0 : 0.0;
+          final bob = w.pose != Pose.walk
+              ? 0.0
+              : (IsoPen.hd ? -sin(w.walkPhase * pi).abs() * 1.4 : (w.walkPhase.floor() % 2 == 1 ? -1.0 : 0.0));
           _sprite(c, f.$1, w.player + Offset(0, bob), flip: f.$2);
         },
       ));
@@ -683,6 +705,44 @@ class ScenePainter extends CustomPainter {
         ..shader = shader
         ..blendMode = BlendMode.plus,
     );
+  }
+
+  /// 창으로 들어와 바닥에 비스듬히 떨어지는 빛 (낮에 또렷, 밤엔 희미한 가로등 빛).
+  void _windowShaft(Canvas c, double light) {
+    final w = windowFeature;
+    final p = Iso.p;
+    final strength = .1 + .16 * light;
+    const reach = 3.2, slide = 1.3;
+    final pts = [p(0, w.gy0), p(0, w.gy1), p(reach, w.gy1 + slide), p(reach, w.gy0 + slide)];
+    final path = Path()..moveTo(pts[0].dx, pts[0].dy);
+    for (final q in pts.skip(1)) {
+      path.lineTo(q.dx, q.dy);
+    }
+    path.close();
+    final col = Color.lerp(const Color(0xff8aa0e0), const Color(0xfffff2d8), light)!;
+    c.drawPath(
+      path,
+      Paint()
+        ..blendMode = BlendMode.plus
+        ..shader = ui.Gradient.linear(p(0, (w.gy0 + w.gy1) / 2), p(reach, (w.gy0 + w.gy1) / 2 + slide), [
+          col.withValues(alpha: strength),
+          col.withValues(alpha: 0),
+        ]),
+    );
+    // 창살 그림자
+    final mid = (w.gy0 + w.gy1) / 2;
+    final bar = [
+      p(0, mid - .03),
+      p(0, mid + .03),
+      p(reach * .8, mid + .03 + slide * .8),
+      p(reach * .8, mid - .03 + slide * .8),
+    ];
+    final bp = Path()..moveTo(bar[0].dx, bar[0].dy);
+    for (final q in bar.skip(1)) {
+      bp.lineTo(q.dx, q.dy);
+    }
+    bp.close();
+    c.drawPath(bp, Paint()..color = Color.fromRGBO(20, 14, 30, .1 * light));
   }
 
   void _glows(Canvas c, double light) {
@@ -771,6 +831,26 @@ class ScenePainter extends CustomPainter {
       if (a <= .02) continue;
       // 또렷할수록 통통 튄다. 은은할 때는 가만히 있다.
       final lift = a > .6 ? bob : 0.0;
+      if (IsoPen.hd) {
+        final lift2 = a > .6 ? sin(world.t * 4) * 2 : 0.0;
+        final tip = Offset(h.tap.center.dx, h.tap.top - 4 + lift2);
+        final path = Path()
+          ..moveTo(tip.dx, tip.dy)
+          ..lineTo(tip.dx - 6, tip.dy - 7)
+          ..lineTo(tip.dx + 6, tip.dy - 7)
+          ..close();
+        c.drawPath(path.shift(const Offset(.6, 1)), Paint()..color = Color.fromRGBO(0, 0, 0, .3 * a));
+        c.drawPath(path, Paint()..color = const Color(0xfff2c879).withValues(alpha: a));
+        c.drawPath(
+          path,
+          Paint()
+            ..color = const Color(0xff2a2233).withValues(alpha: a)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1
+            ..strokeJoin = StrokeJoin.round,
+        );
+        continue;
+      }
       final at = Offset(h.tap.center.dx - 7, h.tap.top - 16 + lift);
       _pattern(c, _arrow, at, const Color(0xff2a2233).withValues(alpha: a), scale: 2);
       _pattern(c, _arrowFill, at, const Color(0xfff2c879).withValues(alpha: a), scale: 2);

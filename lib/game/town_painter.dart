@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../model/progress.dart';
 import 'assets.dart';
 import 'town.dart';
+import 'iso_painter.dart' show IsoPen;
 import 'guitar.dart';
 import '../ui/guitar_icon.dart';
 
@@ -463,22 +464,36 @@ class TownPainter extends CustomPainter {
   void _player(Canvas c) {
     final f = walk.frame();
     final mine = art.playerFrames[f.$1];
-    final src = mine ?? art.frames[f.$1];
+    var src = mine ?? art.frames[f.$1];
     if (src == null) return;
-    final sheet = mine != null ? art.playerSheet! : art.sheet;
-    final feet = walk.player + Offset(0, (walk.walking || walk.steering) && walk.walkPhase.floor().isOdd ? -1 : 0);
+    var sheet = mine != null ? art.playerSheet! : art.sheet;
+    final hdSheet = mine != null ? art.playerSheetHd : art.sheetHd;
+    final hd = IsoPen.hd && hdSheet != null;
+    final moving = walk.walking || walk.steering;
+    final feet =
+        walk.player +
+        Offset(
+          0,
+          !moving ? 0 : (IsoPen.hd ? -sin(walk.walkPhase * pi).abs() * 1.2 : (walk.walkPhase.floor().isOdd ? -1 : 0)),
+        );
     // 동네에서는 건물·길·지나가는 사람과 맞게 집 안의 절반 크기로 그린다.
     final k = TownWalk.playerScale;
     c.drawRect(Rect.fromLTWH(feet.dx - 5, feet.dy - 1, 10, 2), Paint()..color = const Color(0x33201010));
-    final dst = Rect.fromLTWH(
-      (feet.dx - src.width * k / 2).roundToDouble(),
-      (feet.dy - src.height * k).roundToDouble(),
-      src.width * k,
-      src.height * k,
-    );
+    final dst = hd
+        ? Rect.fromLTWH(feet.dx - src.width * k / 2, feet.dy - src.height * k, src.width * k, src.height * k)
+        : Rect.fromLTWH(
+            (feet.dx - src.width * k / 2).roundToDouble(),
+            (feet.dy - src.height * k).roundToDouble(),
+            src.width * k,
+            src.height * k,
+          );
+    if (hd) {
+      sheet = hdSheet;
+      src = Rect.fromLTWH(src.left * 4, src.top * 4, src.width * 4, src.height * 4);
+    }
     final paint = Paint()
-      ..filterQuality = FilterQuality.none
-      ..isAntiAlias = false;
+      ..filterQuality = hd ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = hd;
     if (f.$2) {
       c.save();
       c.translate(dst.center.dx * 2, 0);

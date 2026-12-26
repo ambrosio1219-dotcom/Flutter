@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,10 @@ class GameArt {
   /// 부위별 주인공 그림. 고른 모습으로 칠한 시트가 [playerSheet].
   final CharParts? parts;
   ui.Image? playerSheet;
+
+  /// 4배로 부드럽게 키운 그림판 (고화질 그림에서 쓴다).
+  ui.Image? playerSheetHd;
+  ui.Image? sheetHd;
   Map<String, ui.Rect> playerFrames = const {};
   Look? _look;
 
@@ -27,6 +32,7 @@ class GameArt {
     if (pp == null || look == _look) return;
     _look = look.copy();
     playerSheet = await pp.composeImage(look);
+    playerSheetHd = await smooth4x(playerSheet!);
     playerFrames = pp.frameRects();
     _lookPov.clear();
     final swap = povSwapFor(look);
@@ -104,6 +110,42 @@ class GameArt {
     return done.future;
   }
 
+  /// 픽셀 그림을 Scale2x 두 번으로 4배 키운다. 계단 같은 대각선이 매끈해진다.
+  static Future<ui.Image> smooth4x(ui.Image src) async {
+    final data = await src.toByteData(format: ui.ImageByteFormat.rawRgba);
+    var w = src.width, h = src.height;
+    var px = Uint32List.view(Uint8List.fromList(data!.buffer.asUint8List()).buffer);
+    for (var pass = 0; pass < 2; pass++) {
+      px = _scale2x(px, w, h);
+      w *= 2;
+      h *= 2;
+    }
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(px.buffer.asUint8List(), w, h, ui.PixelFormat.rgba8888, done.complete);
+    return done.future;
+  }
+
+  static Uint32List _scale2x(Uint32List a, int w, int h) {
+    final ow = w * 2;
+    final out = Uint32List(w * h * 4);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final i = y * w + x;
+        final pp = a[i];
+        final up = y > 0 ? a[i - w] : pp;
+        final right = x < w - 1 ? a[i + 1] : pp;
+        final left = x > 0 ? a[i - 1] : pp;
+        final down = y < h - 1 ? a[i + w] : pp;
+        final o = 2 * y * ow + 2 * x;
+        out[o] = (left == up && left != down && up != right) ? up : pp;
+        out[o + 1] = (up == right && up != left && right != down) ? right : pp;
+        out[o + ow] = (down == left && down != right && left != up) ? left : pp;
+        out[o + ow + 1] = (right == down && right != up && down != left) ? down : pp;
+      }
+    }
+    return out;
+  }
+
   static Future<ui.Image> _swap(ui.Image src, Map<int, int> map) async {
     final data = await src.toByteData(format: ui.ImageByteFormat.rawRgba);
     final px = Uint8List.fromList(data!.buffer.asUint8List());
@@ -161,6 +203,7 @@ class GameArt {
       jsonDecode(await b.loadString('assets/art/char_parts.json')) as Map<String, dynamic>,
     );
     final art = GameArt(room, sheet, frames, guitarGone, pov, places, parts);
+    art.sheetHd = await smooth4x(sheet);
     await art.applyLook(Look());
     return _cache = art;
   }

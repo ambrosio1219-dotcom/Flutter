@@ -55,6 +55,9 @@ void main() {
     }
 
     await settle();
+    for (var i = 0; i < 200 && find.text('새 게임').evaluate().isEmpty; i++) {
+      await settle(1);
+    }
     final state = tester.state<GameScreenState>(find.byType(GameScreen));
     await shoot(tester, key, 'cr_title');
     expect(find.text('저장된 게임이 없어요'), findsOneWidget);
