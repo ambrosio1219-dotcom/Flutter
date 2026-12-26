@@ -176,7 +176,25 @@ class TownPainter extends CustomPainter {
     );
   }
 
+  static ui.Picture? _groundPic;
+  static String _groundKey = '';
+
+  /// 땅과 차선은 구역마다 한 번만 그려 두고 다시 쓴다. 물웅덩이만 매 화면 반짝인다.
   void _ground(Canvas c, double dark) {
+    final key = '${district.id}:${Town.cols}x${Town.rows}';
+    var pic = _groundPic;
+    if (pic == null || _groundKey != key) {
+      final rec = ui.PictureRecorder();
+      _groundStatic(Canvas(rec));
+      _groundPic?.dispose();
+      pic = _groundPic = rec.endRecording();
+      _groundKey = key;
+    }
+    c.drawPicture(pic);
+    _puddles(c);
+  }
+
+  void _groundStatic(Canvas c) {
     // 동네 받침
     final p = Town.p;
     final cw = Town.cols * 1.0, rw = Town.rows * 1.0;
@@ -214,6 +232,10 @@ class TownPainter extends CustomPainter {
         }
       }
     }
+  }
+
+  void _puddles(Canvas c) {
+    final p = Town.p;
     // 물웅덩이 (하늘이 비친다)
     final pr = Random(district.id.hashCode);
     final puddles = <(double, double)>[];

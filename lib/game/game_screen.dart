@@ -34,7 +34,6 @@ import 'guide.dart';
 import 'guitar.dart';
 import 'iso.dart';
 import 'layout.dart';
-import 'pixel_stage.dart';
 import 'scene_painter.dart';
 import 'survival.dart';
 import 'town.dart';
@@ -134,6 +133,29 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
 
   /// 장면 픽셀 판의 촘촘함 (가상 좌표 1당 픽셀 수).
   double _pixDensity = 1.5;
+
+  /// 가상 좌표 1이 실제 화면에서 몇 px인지.
+  double _physPerUnit = 3;
+
+  /// 주소 끝에 ?fps 를 붙이면 화면 위에 초당 프레임 수를 보여 준다 (성능 확인용).
+  final bool _showFps = Uri.base.queryParameters.containsKey('fps');
+  int _fpsFrames = 0;
+  double _fpsAcc = 0, _fps = 0;
+
+  /// 장면을 작은 판에 그리고 엔진이 흐림 없이 키우게 한다 (화면마다 이미지를 따로 만들지 않는다).
+  Widget _pixelated(Widget paint) {
+    final q = _physPerUnit / _pixDensity;
+    if (q <= 1.05) return paint;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Transform.scale(
+        scale: q,
+        alignment: Alignment.topLeft,
+        filterQuality: FilterQuality.none,
+        child: SizedBox(width: RoomLayout.width / q, height: RoomLayout.height / q, child: paint),
+      ),
+    );
+  }
 
   /// 폰을 눕히라는 안내를 이번에 이미 보여 줬는지.
   bool rotateHintShown = false;
@@ -407,6 +429,15 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .1);
     _last = elapsed;
     _time += dt;
+    if (_showFps) {
+      _fpsFrames++;
+      _fpsAcc += dt;
+      if (_fpsAcc >= .5) {
+        _fps = _fpsFrames / _fpsAcc;
+        _fpsFrames = 0;
+        _fpsAcc = 0;
+      }
+    }
     if (art == null) return;
     world.musicOn = started && Sound.i.enabled && Sound.i.musicOn;
     world.gear = p.owned;
@@ -2483,7 +2514,8 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                 // 픽셀 하나가 실제 화면에서 2px쯤 되게 판의 촘촘함을 정한다.
                 final mq = MediaQuery.of(context);
                 final fit = min(mq.size.width / RoomLayout.width, mq.size.height / RoomLayout.height);
-                _pixDensity = (fit * mq.devicePixelRatio / 2).clamp(1.0, 2.0);
+                _physPerUnit = fit * mq.devicePixelRatio;
+                _pixDensity = (_physPerUnit / 2).clamp(1.0, 2.0);
                 return const SizedBox.shrink();
               },
             ),
@@ -2584,13 +2616,11 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
                   ? (d) => _doodle(d.localPosition)
                   : null,
               onPanEnd: world.decorating ? (_) => _dragEnd() : null,
-              child: CustomPaint(
-                painter: PixelStagePainter(
-                  town != null
+              child: _pixelated(
+                CustomPaint(
+                  painter: town != null
                       ? TownPainter(art: art!, walk: town!, minute: () => clock, openNow: _buildingOpen, repaint: frame)
                       : ScenePainter(art: art!, world: world, minute: () => clock, repaint: frame),
-                  _pixDensity,
-                  repaint: frame,
                 ),
               ),
             ),
@@ -2651,6 +2681,23 @@ class GameScreenState extends State<GameScreen> with SingleTickerProviderStateMi
           if (started && panel == Panel.none && !world.doodling) _backButton(),
           if (toast != null && !_inMonitor) _toastView(),
           if (introStep >= 0) _introView(),
+          if (_showFps)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 2,
+              child: IgnorePointer(
+                child: Center(
+                  child: ValueListenableBuilder(
+                    valueListenable: frame,
+                    builder: (context, _, _) => Text(
+                      '${_fps.toStringAsFixed(0)} fps · 판 ${(RoomLayout.width * _pixDensity).round()}px',
+                      style: px(10, color: const Color(0xfff2c879)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (panel == Panel.notebook)
             Positioned(
               left: 170,

@@ -76,8 +76,62 @@ class HeroPainter {
     _c.restore();
   }
 
+  final Map<String, Picture> _cache = {};
+
   /// 주인공을 그린다. [onePx]는 지금 화면에서 픽셀 하나가 자기 좌표로 얼마인지.
+  /// 몸짓은 한 걸음에 16단계로 나눠 그림을 저장해 두고 다시 쓴다 (위치는 늘 소수점까지 부드럽게).
   void paint(
+    Canvas c,
+    Offset feet, {
+    required Facing facing,
+    HeroAct act = HeroAct.stand,
+    double phase = 0,
+    double t = 0,
+    double scale = 1,
+    double onePx = .6,
+    bool blink = false,
+  }) {
+    final moving = act == HeroAct.walk || act == HeroAct.run;
+    final ph = moving ? ((phase * 4) % 16).floor() / 4 : 0.0;
+    final tq = switch (act) {
+      HeroAct.type => ((t * 7).floor() % 2) / 7 + .01,
+      HeroAct.guitar => (t * 18).floor() / 18 % (2 * pi / 9 * 4),
+      HeroAct.sleep => 0.0,
+      _ =>
+        moving
+            ? (t % 3.6 < .14 ? 0.05 : 1.0)
+            : ((t * 2.4) % (2 * pi) * 5).floor() / 5 / 2.4 + (t % 3.6 < .14 ? 100 : 0),
+    };
+    final key = '${facing.index}|${act.index}|$ph|${tq.toStringAsFixed(3)}|${onePx.toStringAsFixed(2)}|$blink|$scale';
+    var pic = _cache[key];
+    if (pic == null) {
+      if (_cache.length > 400) {
+        for (final p in _cache.values) {
+          p.dispose();
+        }
+        _cache.clear();
+      }
+      final rec = PictureRecorder();
+      _paint(
+        Canvas(rec),
+        Offset.zero,
+        facing: facing,
+        act: act,
+        phase: ph,
+        t: tq >= 100 ? tq - 100 : tq,
+        scale: scale,
+        onePx: onePx,
+        blink: blink,
+      );
+      pic = _cache[key] = rec.endRecording();
+    }
+    c.save();
+    c.translate(feet.dx, feet.dy);
+    c.drawPicture(pic);
+    c.restore();
+  }
+
+  void _paint(
     Canvas c,
     Offset feet, {
     required Facing facing,
